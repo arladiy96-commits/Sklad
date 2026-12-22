@@ -7,6 +7,8 @@ import {
   setActual,finishCount,cancelCount,importCatalogToStock,parseOcrText,csv
 } from './core.js';
 import './style.css';
+import {quickDesk,issues} from './quick.js';
+import {quantity,pack} from './core.js';
 
 const DB='sklad-desktop-v1';
 const $=q=>document.querySelector(q);
@@ -29,11 +31,12 @@ const icons={
 };
 const ico=(name,cls='')=>'<svg class="ico '+cls+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(icons[name]||icons.box)+'</svg>';
 const navItems=[
+  ['quick','Быстрый ввод','plus'],
   ['home','Обзор','home'],['invoices','Накладные','file'],['report','Ведомость','report'],
   ['catalog','Справочник','box'],['stock','Инвентаризация','scan'],['history','История','clock'],
   ['settings','Данные и копии','backup']
 ];
-let db,state,page='home',filter='',draft=null,imageUrl=null,camera=null,scanning=false;
+let db,state,page='quick',filter='',draft=null,imageUrl=null,camera=null,scanning=false;
 const title={home:'Обзор склада',invoices:'Накладные',report:'Сборочная ведомость',
   catalog:'Справочник товаров',stock:'Инвентаризация',history:'История сборок',settings:'Данные и резервные копии'};
 
@@ -103,7 +106,13 @@ function rootView(){
     stock:stockView,history:historyView,settings:settingsView};
   return pages[page]();
 }
+const desk=quickDesk({getState:()=>state,change,render,esc,ico,notify:alertUser});
 function render(){
+  if(page==='quick'){
+    $('#app').innerHTML=desk.view();
+    desk.focus();
+    return;
+  }
   $('#app').innerHTML=nav()+'<main class="workspace">'+header()+'<div class="content">'+rootView()+'</div></main>';
 }
 function homeView(){
@@ -111,7 +120,7 @@ function homeView(){
   const active=currentCount(state.ledger);
   return pageHeader('Сводка текущей сборки и быстрые действия',
     button(ico('plus')+' Новая накладная','new-invoice','btn primary'))+
-    '<div class="hero"><div><span class="eyebrow">ТЕКУЩАЯ СБОРКА</span><h2>'+bags+' <small>мешков к сборке</small></h2>'+
+    '<div class="hero"><div><span class="eyebrow">ТЕКУЩАЯ СБОРКА</span><h2>'+bags+' <small>мест к сборке</small></h2>'+
     '<p>По '+state.invoices.length+' накладным · '+lines.length+' наименований</p></div>'+
     '<div class="hero-actions">'+button('Открыть ведомость','goto-report','btn light')+
     button('Завершить сборку','finish-batch','btn outline-light')+'</div></div>'+
@@ -137,7 +146,7 @@ function invoiceView(){
     button(ico('plus')+' Добавить накладную','new-invoice','btn primary'))+
     '<section class="panel"><div class="panelhead"><h3>Текущая сборка · '+state.invoices.length+'</h3>'+
     button('Завершить и в историю','finish-batch','btn ghost')+'</div>'+
-    (state.invoices.length?'<div class="table-scroll"><table><thead><tr><th>Номер</th><th>Дата</th><th>Позиций</th><th>Мешков</th><th>Действия</th></tr></thead><tbody>'+
+    (state.invoices.length?'<div class="table-scroll"><table><thead><tr><th>Номер</th><th>Дата</th><th>Позиций</th><th>Мест</th><th>Действия</th></tr></thead><tbody>'+
       [...state.invoices].reverse().map(i=>'<tr><td><b>'+esc(i.number)+'</b></td><td>'+date(i.createdAt)+'</td><td>'+i.items.length+'</td>'+
       '<td><strong>'+invoiceLines(state,[i]).reduce((sum,l)=>sum+l.total,0)+'</strong></td><td class="table-actions">'+
       button('Изменить','edit-invoice','btn mini','data-id="'+esc(i.id)+'"')+
@@ -146,16 +155,18 @@ function invoiceView(){
     '</section><div class="under-note">Повторяющиеся номера проверяются. Перед сохранением нужно подтвердить все строки.</div>';
 }
 function reportView(){
+  const errors=issues(state);
+  if(errors.length)return pageHeader('Исправь ошибки перед печатью')+errors.map(e=>'<p>'+esc(e)+'</p>').join('')+button('К накладным','goto-invoices','btn primary');
   const lines=invoiceLines(state),total=lines.reduce((sum,l)=>sum+l.total,0);
   return pageHeader('Сумма по каждой позиции со всеми слагаемыми',
     button(ico('print')+' Печать / PDF','print-report','btn primary')+
     button('CSV для Excel','csv-report','btn ghost'))+
     '<section class="panel print-area"><div class="sheet-header"><div class="sheet-tag">СКЛАД · ВЕДОМОСТЬ</div>'+
     '<h2>Сборочная ведомость</h2><p>Сформировано '+date(new Date().toISOString())+' · Накладных: '+state.invoices.length+'</p></div>'+
-    (lines.length?'<div class="table-scroll"><table class="report-table"><thead><tr><th>№</th><th>Товар</th><th>Расчёт</th><th>Итого, меш.</th></tr></thead><tbody>'+
+    (lines.length?'<div class="table-scroll"><table class="report-table"><thead><tr><th>№</th><th>Товар</th><th>Вес, кг</th><th>Расчёт</th><th>Собрать</th></tr></thead><tbody>'+
       lines.map((l,k)=>'<tr><td>'+(k+1)+'</td><td><b>'+esc(l.product.name)+'</b><small>'+esc(l.product.code)+'</small></td>'+
-      '<td>'+l.additions.join(' + ')+'</td><td><strong>'+l.total+'</strong></td></tr>').join('')+
-      '</tbody></table></div><div class="report-total"><span>ИТОГО МЕШКОВ</span><strong>'+total+'</strong></div>'+
+      '<td>'+fmt(l.kg)+'</td><td>'+l.additions.join(' + ')+'</td><td><strong>'+l.total+' '+l.unit+'</strong></td></tr>').join('')+
+      '</tbody></table></div><div class="report-total"><span>ИТОГО</span><strong>'+fmt(lines.reduce((n,l)=>n+l.kg,0))+' кг · '+total+' мест</strong></div>'+
       '<p class="signatures">Собрано: _____________________ &nbsp;&nbsp;&nbsp; Проверено: _____________________</p>':
       empty('Ведомость пустая','Добавь накладные, и таблица соберётся автоматически','new-invoice','Добавить накладную'))+
     '</section>';
@@ -168,7 +179,7 @@ function catalogView(){
     '<label class="search">'+ico('search')+'<input id="catalog-search" placeholder="Название или код..." value="'+esc(filter)+'"></label></div>'+
     '<div class="table-scroll"><table><thead><tr><th>Код</th><th>Наименование</th><th>Фасовка</th><th>Состояние</th><th></th></tr></thead><tbody>'+
     list.map(p=>'<tr><td class="mono">'+esc(p.code)+'</td><td><b>'+esc(p.name)+'</b></td>'+
-      '<td>'+fmt(p.bagWeightKg)+' кг</td><td><span class="pill '+(p.active?'good':'')+'">'+(p.active?'Активен':'Отключён')+'</span></td>'+
+      '<td>'+fmt(p.bagWeightKg)+' кг'+(pack(p).count>1?' × '+pack(p).count+' = '+pack(p).kg+' кг/пал.':'')+'</td><td><span class="pill '+(p.active?'good':'')+'">'+(p.active?'Активен':'Отключён')+'</span></td>'+
       '<td>'+button('Редактировать','edit-catalog','btn mini','data-id="'+esc(p.code)+'"')+'</td></tr>').join('')+
     '</tbody></table></div></section>';
 }
@@ -206,7 +217,7 @@ function historyView(){
   return pageHeader('Завершённые сборки и результаты инвентаризаций')+
     '<div class="columns"><section class="panel"><div class="panelhead"><h3>Сборки · '+state.batches.length+'</h3></div>'+
     (state.batches.length?state.batches.map((b,k)=>'<div class="history-row"><div><b>'+date(b.finishedAt)+'</b>'+
-    '<small>'+b.invoices.length+' накладных · '+invoiceLines(state,b.invoices).reduce((sum,l)=>sum+l.total,0)+' мешков</small></div>'+
+    '<small>'+b.invoices.length+' накладных · '+invoiceLines(state,b.invoices).reduce((sum,l)=>sum+l.total,0)+' мест</small></div>'+
     button('Вернуть','restore-batch','btn mini','data-index="'+k+'"')+'</div>').join(''):
     '<p class="muted panelpad">Завершённых сборок нет</p>')+'</section>'+
     '<section class="panel"><div class="panelhead"><h3>Пересчёты · '+state.ledger.counts.length+'</h3></div>'+
@@ -276,7 +287,7 @@ function invoiceEditor(){
     '<option value="'+esc(p.code)+'" '+(p.code===it.code?'selected':'')+'>'+esc(p.name)+' · '+esc(p.code)+'</option>').join('')+
     '</select></label>'+
     '<label class="field narrow">Кг<input data-field="kg" data-index="'+i+'" type="text" inputmode="decimal" value="'+esc(it.kg||'')+'"></label>'+
-    '<span class="rowbag">'+(itemError(it,state)?'—':fmt(it.kg/productByCode(state,it.code).bagWeightKg)+' меш.')+'</span>'+
+    '<span class="rowbag">'+(itemError(it,state)?'—':quantity(it,productByCode(state,it.code))+' '+pack(productByCode(state,it.code)).unit)+'</span>'+
     button('×','remove-row','btn icon-danger','data-index="'+i+'"')+'</div>'+
     '<div class="row secondary-fields"><label class="field">Цена за кг<input data-field="price" data-index="'+i+'" value="'+esc(it.price??'')+'"></label>'+
     '<label class="field">Сумма<input data-field="amount" data-index="'+i+'" value="'+esc(it.amount??'')+'"></label>'+
@@ -302,9 +313,10 @@ function catalogModal(code=''){
   const p=state.catalog.find(v=>v.code===code);
   modal(modalHeader(p?'Изменить товар':'Новый товар','Справочник сборочных накладных')+
     '<form id="catalog-form" data-old="'+esc(code)+'"><div class="dialog-body">'+
-    '<label class="field">Код H00000000<input required name="code" value="'+esc(p?.code||'')+'" placeholder="H00001955"></label>'+
+    '<label class="field">Код товара или цифры кода<input required name="code" value="'+esc(p?.code||'')+'" placeholder="H00001955"></label>'+
     '<label class="field">Название<input required name="name" value="'+esc(p?.name||'')+'"></label>'+
-    '<label class="field">Фасовка, кг<input required name="weight" value="'+esc(p?.bagWeightKg||'')+'" inputmode="decimal"></label>'+
+    '<label class="field">Вес одной пачки или мешка, кг<input required name="weight" value="'+esc(p?.bagWeightKg||'')+'" inputmode="decimal"></label>'+
+    '<p>Целые палеты · 1 кг × 6, 2 кг × 4, 3 кг × 4. Остальные фасовки считаются мешками.</p>'+
     '<label class="checkboxline"><input type="checkbox" name="active" '+(p?.active===false?'':'checked')+'>Активный товар</label>'+
     '<label class="checkboxline"><input type="checkbox" name="confirmed" '+(p?.confirmedByWarehouse?'checked':'')+'>Код подтверждён складом</label>'+
     '</div>'+modalFooter()+'</form>');
@@ -493,6 +505,7 @@ async function handleAction(target){
     case 'add-row':syncInvoice();draft.items.push({code:'',kg:0,price:null,amount:null,raw:''});invoiceEditor();if(imageUrl)$('#invoice-photo-preview').src=imageUrl;break;
     case 'remove-row':syncInvoice();draft.items.splice(Number(target.dataset.index),1);invoiceEditor();if(imageUrl)$('#invoice-photo-preview').src=imageUrl;break;
     case 'finish-batch':
+      if(issues(state).length)throw Error('Сначала исправь ошибки в накладных');
       if(!state.invoices.length)return alertUser('Нет накладных для завершения',true);
       if(confirm('Завершить текущую сборку? Накладные перейдут в историю.'))await change(s=>{
         s.batches.unshift({finishedAt:new Date().toISOString(),invoices:s.invoices});
@@ -519,11 +532,16 @@ async function handleAction(target){
       }break;
     case 'label':await labelModal(id);break;
     case 'print-label':window.print();break;
-    case 'print-report':window.print();break;
+    case 'print-report':
+      if(page==='quick'){
+        page='report';render();
+        try{window.print();}finally{page='quick';render();}
+      }else window.print();
+      break;
     case 'csv-report':{
       const lines=invoiceLines(state);
-      fileDownload('sklad-vedomost.csv',csv([['Код','Товар','Слагаемые, меш.','Итого, меш.'],
-        ...lines.map(l=>[l.product.code,l.product.name,l.additions.join(' + '),l.total])]),'text/csv;charset=utf-8');break;
+      fileDownload('sklad-vedomost.csv',csv([['Код','Товар','Вес, кг','Слагаемые','Собрать','Ед.'],
+        ...lines.map(l=>[l.product.code,l.product.name,l.kg,l.additions.join(' + '),l.total,l.unit])]),'text/csv;charset=utf-8');break;
     }
     case 'csv-count':{
       const c=state.ledger.counts.find(v=>v.id===id);if(!c)return;

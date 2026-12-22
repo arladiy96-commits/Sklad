@@ -43,3 +43,22 @@ test('OCR never reads the product code as kilograms',()=>{
   assert.equal(parsed.items[0].kg,50);
   assert.equal(parsed.items[1].kg,0);
 });
+
+import {setCatalogProduct,fullCode} from '../src/core.js';
+test('Only whole pallets per row, summed across documents',()=>{
+  const s=initialState();
+  for(const [size,kg] of [[1,6],[2,8],[3,12]]){
+    const code=fullCode(String(size));
+    setCatalogProduct(s,{code,name:'Мука '+size,bagWeightKg:size});
+    const inv={number:'A',items:[{code,kg:kg*2}]};
+    validateInvoice(s,inv);
+    for(const weight of [0,kg-size,kg+0.001,100])
+      assert.throws(()=>validateInvoice(s,{...inv,items:[{code,kg:weight}]}));
+    s.invoices=[inv,{number:'B',items:[{code,kg}]}];
+    const [line]=invoiceLines(s);
+    assert.deepEqual([line.kg,line.total,line.unit,line.additions],[kg*3,3,'пал.',[2,1]]);
+    s.invoices=[];
+  }
+  assert.equal(fullCode('1955'),'H00001955');
+  assert.equal(fullCode('Н00001955'),'H00001955');
+});
