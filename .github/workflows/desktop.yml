@@ -37,7 +37,7 @@ jobs:
       - name: Test warehouse rules
         run: npm test
         working-directory: desktop
-      - name: Build PWA and bundle offline OCR
+      - name: Build manual entry PWA
         run: npm run build
         working-directory: desktop
       - name: Verify offline package
@@ -47,9 +47,6 @@ jobs:
           test -s desktop/dist/icon-192.png
           test -s desktop/dist/icon-512.png
           test -s desktop/dist/sw.js
-          test -s desktop/dist/ocr/eng.traineddata.gz
-          test -s desktop/dist/ocr/rus.traineddata.gz
-          test -s desktop/dist/ocr/worker.min.js
       - name: Upload downloadable Windows PWA
         uses: actions/upload-artifact@v4
         with:

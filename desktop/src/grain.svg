@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 170" fill="none" stroke="white" stroke-width="1.5">
+<defs><g id="ear"><path d="M0 175V15M0 22Q-9 10 0 0Q9 10 0 22"/>
+<path id="pair" d="M0 36Q-13 32 -11 17Q0 24 0 36Q13 32 11 17Q0 24 0 36"/>
+<use href="#pair" y="14"/><use href="#pair" y="28"/><use href="#pair" y="42"/></g></defs>
+<use href="#ear" transform="translate(86 4) rotate(22)"/><use href="#ear" transform="translate(41 39) rotate(11) scale(.82)"/>
+<use href="#ear" transform="translate(112 55) rotate(34) scale(.78)"/><path d="M28 170Q84 119 122 116M19 170Q17 136 2 111"/>
+</svg>
