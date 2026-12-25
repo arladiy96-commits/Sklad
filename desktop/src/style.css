@@ -93,3 +93,4 @@ dialog input{font-size:1em;height:44px}
  #app,dialog,#toast{display:none!important}#sheet{display:block}body{font-size:11pt}
  tr{break-inside:avoid}tr:first-child,tr:last-child{font-weight:bold}
 }
+header small.stale:before{background:#ffab65}

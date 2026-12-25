@@ -38,3 +38,74 @@ test('Daily totals, duplicate numbers and automatic numbering',()=>{
   assert.equal(nextNumber(list),'4');
   assert.equal(invoiceLines(s,list)[0].total,2);
 });
+
+import {itemError,number,quantity,csv} from '../src/core.js';
+
+test('Reject typos, accept grouped thousands and fractional kg',()=>{
+  for(const bad of ['-1955','19_55','1 955','19-55','0O1955'])
+    assert.notEqual(fullCode(bad),'H00001955');
+  for(const bad of ['1 0','1 00','1.2.3','NaN','-6','0.0001','2e2',''])
+    assert.ok(Number.isNaN(number(bad)));
+  for(const good of ['1 500,25','1500.25','1\u202f500,250'])assert.equal(number(good),1500.25);
+});
+test('No partial totals for invalid lines or unknown codes',()=>{
+  const s=initialState();
+  const p=s.catalog[0];
+  for(const kg of [24,26,49.999,50.001,NaN,Infinity,-25,0]){
+    assert.throws(()=>quantity({kg},p));
+    assert.throws(()=>invoiceLines(s,[{items:[{code:p.code,kg:25},{code:p.code,kg}]}]));
+  }
+  assert.throws(()=>invoiceLines(s,[{items:[{code:'H99999999',kg:25}]}]));
+});
+test('Mixed 100 invoices with 1000 rows, separate codes at same weight',()=>{
+  const s=initialState();
+  const steps=[6,8,12,5,10,25,50,25,0.125,0.3];
+  const expected=steps.map(()=>0);
+  for(const [i,kg] of [1,2,3,...steps.slice(3)].entries())
+    setCatalogProduct(s,{code:String(i+1),name:'Товар '+i,bagWeightKg:kg});
+  for(let n=0;n<100;n++){
+    const items=steps.map((step,i)=>{
+      const units=1+(n*7+i*3)%23;
+      expected[i]+=units;
+      const code=fullCode(String(i+1));
+      const kg=Number((units*step).toFixed(3));
+      assert.ok(itemError({code,kg:kg+0.001},s));
+      return {code,kg};
+    });
+    const doc={number:String(n+1),items};
+    validateInvoice(s,doc);s.invoices.push(doc);
+  }
+  const lines=invoiceLines(s);
+  assert.equal(lines.length,steps.length);
+  for(const [i,step] of steps.entries()){
+    const l=lines.find(x=>x.product.code===fullCode(String(i+1)));
+    assert.equal(l.total,expected[i]);
+    assert.equal(l.unit,i<3?'пал.':'меш.');
+    assert.equal(l.kg,Number((expected[i]*step).toFixed(3)));
+  }
+});
+test('Repeated items and mixed Cyrillic/Latin prefixes count once per code',()=>{
+  const s=initialState();
+  const [line]=invoiceLines(s,[{items:[{code:'Н00001955',kg:50},{code:'H00001955',kg:25}]}]);
+  assert.deepEqual([line.kg,line.total,line.additions],[75,3,[2,1]]);
+});
+test('Old days and closed batches keep original product names and weights',()=>{
+  const s=initialState(),p=s.catalog[0];
+  const doc={number:'10',createdAt:'2020-01-01T10:00:00Z',items:[{code:p.code,kg:75}]};
+  s.invoices.push(doc);
+  s.batches.push({invoices:[structuredClone(doc)]});
+  validateInvoice(s,{...doc,createdAt:'2020-01-02T10:00:00Z'});
+  assert.throws(()=>validateInvoice(s,doc));
+  const edit={...p,oldCode:p.code};
+  assert.throws(()=>setCatalogProduct(s,{...edit,bagWeightKg:5}));
+  assert.throws(()=>setCatalogProduct(s,{...edit,code:'7777'}));
+  setCatalogProduct(s,{...edit,name:'Изменено'});
+  for(const docs of [s.invoices,s.batches[0].invoices]){
+    const [l]=invoiceLines(s,docs);
+    assert.equal(l.product.name,p.name);
+    assert.equal(l.total,3);
+  }
+});
+test('CSV exports a numeric decimal comma and escapes names',()=>{
+  assert.equal(csv([['Мука "А"; Б',0.25]]),'\uFEFF"Мука ""А""; Б";"0,25"');
+});

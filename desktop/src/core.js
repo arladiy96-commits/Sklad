@@ -19,13 +19,14 @@ export const initialState = () => ({
 export const round = n => Math.round((Number(n) + Number.EPSILON) * 1000) / 1000;
 export const number = n => {
   if (typeof n === 'number') return Number.isFinite(n) ? n : NaN;
-  const s=String(n??'').trim().replace(/\s/g,'').replace(',','.');
-  return /^\d+(?:\.\d{1,3})?$/.test(s) ? Number(s) : NaN;
+  const input=String(n??'').trim();
+  if(!/^(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[.,]\d{1,3})?$/.test(input))return NaN;
+  return Number(input.replace(/\s/g,'').replace(',','.'));
 };
 export const fmt = n => new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3}).format(n);
 export const codeOf = raw => {
-  const value=String(raw??'').toUpperCase().replace(/Н/g,'H').replace(/О/g,'0').replace(/[\s_-]/g,'');
-  return value.startsWith('H') ? 'H'+value.slice(1).replace(/O/g,'0') : value;
+  const value=String(raw??'').trim().toUpperCase().replace(/Н/g,'H');
+  return value;
 };
 export const uid = () => globalThis.crypto?.randomUUID?.() ?? String(Date.now())+String(Math.random());
 
@@ -40,18 +41,22 @@ export function pack(p){
   const count=kg===1?6:kg===2||kg===3?4:1;
   return {kg:kg*count,count,unit:count===1?'меш.':'пал.'};
 }
+const grams=kg=>Math.round(kg*1000);
+const validKg=kg=>kg>0&&Number.isSafeInteger(grams(kg))&&grams(kg)/1000===kg;
 export function quantity(item,p){
-  return Math.round(item.kg/pack(p).kg);
+  const count=grams(item.kg)/grams(pack(p).kg);
+  assert(validKg(item.kg)&&validKg(pack(p).kg)&&Number.isSafeInteger(count),'Нужны целые палеты или мешки');
+  return count;
 }
 export const itemError = (item,state) => {
   const p=productByCode(state,item.code);
   if(!p)return 'Код не найден в справочнике';
   if(!p.active)return 'Товар отключён';
   if(!Number.isFinite(item.kg)||item.kg<=0)return 'Укажи количество в кг';
-  if(!Number.isFinite(p.bagWeightKg)||p.bagWeightKg<=0)return 'Некорректная фасовка';
+  if(!validKg(p.bagWeightKg))return 'Некорректная фасовка';
   const size=pack(p);
-  const grams=Math.round(item.kg*1000), step=Math.round(size.kg*1000);
-  if(!Number.isSafeInteger(grams)||grams/1000!==item.kg||!step||grams%step)
+  
+  if(!validKg(item.kg)||grams(item.kg)%grams(size.kg))
     return 'Вес не кратен '+(size.count>1?'целой палете':'фасовке')+' ('+fmt(size.kg)+' кг)';
   if(item.price!=null && item.amount!=null && Math.abs(item.kg*item.price-item.amount)>0.03)
     return 'Цена × количество не совпадает с суммой';
@@ -60,11 +65,13 @@ export const itemError = (item,state) => {
 export function invoiceLines(state,invoices=state.invoices) {
   const map=new Map();
   for(const inv of invoices)for(const item of inv.items){
-    if(itemError(item,state))continue;
+    const error=itemError(item,state);
+    if(error)throw Error('№ '+inv.number+' · '+item.code+' — '+error);
     const p=productByCode(state,item.code);
     const bags=quantity(item,p);
-    if(!map.has(p.code))map.set(p.code,{product:p,additions:[],total:0,kg:0,unit:pack(p).unit});
-    const line=map.get(p.code);line.additions.push(bags);line.total+=bags;line.kg=round(line.kg+item.kg);
+    const key=p.code;
+    if(!map.has(key))map.set(key,{product:item.savedName?{...p,name:item.savedName}:p,additions:[],total:0,kg:0,unit:pack(p).unit});
+    const line=map.get(key);line.additions.push(bags);line.total+=bags;line.kg=round(line.kg+item.kg);
   }
   return [...map.values()].sort((a,b)=>a.product.name.localeCompare(b.product.name,'ru'));
 }
@@ -72,7 +79,7 @@ export function validateInvoice(state,invoice,excludedId=null) {
   assert(invoice.items?.length>0,'Добавь хотя бы одну позицию');
   const num=String(invoice.number??'').trim();
   assert(num.length>0,'Укажи номер накладной');
-  assert(!state.invoices.some(i=>i.id!==excludedId && i.number.trim().toLowerCase()===num.toLowerCase()),'Номер накладной уже существует за этот день');
+  assert(!documents(state,day(invoice.createdAt)).some(i=>i.id!==excludedId && i.number.trim().toLowerCase()===num.toLowerCase()),'Номер накладной уже существует за этот день');
   invoice.items.forEach((item,index)=>{
     const problem=itemError(item,state);
     if(problem)throw Error('Строка '+(index+1)+': '+problem);
@@ -82,7 +89,7 @@ export function setCatalogProduct(state,{oldCode,code,name,bagWeightKg,active=tr
   code=fullCode(code);name=String(name??'').trim();bagWeightKg=Number(bagWeightKg);
   assert(/^H\d{8}$/.test(code),'Код должен выглядеть как H00001955');
   assert(name && name.length<=150,'Укажи название товара');
-  assert(bagWeightKg>0 && Number.isFinite(bagWeightKg),'Укажи фасовку, кг');
+  assert(validKg(bagWeightKg),'Укажи фасовку, кг');
   assert(!state.catalog.some(p=>p.code===code && p.code!==oldCode),'Код уже занят');
   if(oldCode && oldCode!==code) {
     assert(!state.invoices.some(i=>i.items.some(x=>codeOf(x.code)===oldCode)) &&
@@ -92,13 +99,17 @@ export function setCatalogProduct(state,{oldCode,code,name,bagWeightKg,active=tr
   if(oldCode && (!active || productByCode(state,oldCode)?.bagWeightKg!==bagWeightKg))
     assert(![...state.invoices,...state.batches.flatMap(b=>b.invoices)].some(i=>i.items.some(x=>codeOf(x.code)===oldCode)),
       'Товар используется в накладных. Фасовку менять нельзя');
+  if(oldCode && productByCode(state,oldCode)?.name!==name){
+    for(const inv of [...state.invoices.filter(i=>day(i.createdAt)!==day()),...state.batches.flatMap(b=>b.invoices)])
+      for(const x of inv.items)if(codeOf(x.code)===oldCode)x.savedName??=productByCode(state,oldCode).name;
+  }
   const product={code,name,bagWeightKg,active,confirmedByWarehouse};
   const index=state.catalog.findIndex(p=>p.code===oldCode);
   if(index<0)state.catalog.push(product);else state.catalog[index]=product;
 }
 export function csv(rows){
   return '\uFEFF'+rows.map(r=>r.map(v=>{
-    let s=String(v??'');
+    let s=typeof v==='number'?String(v).replace('.',','):String(v??'');
     if(typeof v!=='number' && /^[\s]*[=+\-@]/.test(s))s="'"+s; // Preserve numeric negative quantities.
     return '"'+s.replaceAll('"','""')+'"';
   }).join(';')).join('\r\n');
