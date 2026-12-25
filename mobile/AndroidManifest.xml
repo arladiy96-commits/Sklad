@@ -1,7 +1,7 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kz.sklad.picking" android:versionCode="30000" android:versionName="3.0.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kz.sklad.picking.v301" android:versionCode="30001" android:versionName="3.0.1">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
-  <application android:label="Склад" android:icon="@drawable/logo" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
-    <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">
+  <application android:label="Склад 3.0.1" android:icon="@drawable/logo" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name="kz.sklad.picking.MainActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.LAUNCHER"/>

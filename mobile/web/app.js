@@ -72,7 +72,7 @@ function card(lines,n){
 }
 function home(){
   const drafts=state.invoices.filter(i=>i.draft).reverse(),docs=daily().reverse();
-  return card(invoiceLines(state,docs),docs.length)+btn('new','＋ Новая накладная','primary')+
+  return btn('new','＋ Новая накладная','primary')+
     (drafts.length?'<h2>Черновики</h2><section>'+drafts.map(listRow).join('')+'</section>':'')+
     (docs.length?'<h2>Сформированные</h2><section>'+docs.map(listRow).join('')+'</section>':'')+
     (!drafts.length&&!docs.length?`<div class="empty">${icon('file')}<b>Накладных пока нет</b>Создай накладную для первой машины</div>`:'');

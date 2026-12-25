@@ -42,4 +42,4 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "mobile-3.0.${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" Sklad.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Склад · Android 3.0" --notes "Новая автономная версия для телефона. Ручной ввод и печать по одной машине. Отдельная установка, без переноса данных из прежнего приложения. Тестовая сборка."
+          gh release create "mobile-3.0.${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" Sklad.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Склад · Android 3.0.1" --notes "Дневные итоги только во вкладке «Сводка». Отдельная установка, без переноса данных из прежнего приложения. Тестовая сборка."
