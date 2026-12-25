@@ -97,3 +97,20 @@ header small.stale:before{background:#ffab65}
 .destination{display:block;margin-bottom:1em}
 .destination input{font-size:1.15em;height:2.5em}
 .doc div,.middle h1,article h3,#sheet p{overflow-wrap:anywhere;min-width:0}
+@media print{
+ @page{size:A4 portrait;margin:12mm 14mm}
+ #sheet{color:black;font:12pt/1.2 Arial,sans-serif;font-variant-numeric:tabular-nums}
+ .sheet-title,.sheet-total{display:flex;align-items:center;justify-content:space-between;gap:4mm;break-inside:avoid}
+ .sheet-title h1{font-size:23pt;margin:0}
+ #sheet p{margin:3mm 0 5mm;break-after:avoid}
+ #sheet table{width:100%;table-layout:fixed;border-collapse:collapse}
+ #sheet thead{display:table-header-group}
+ #sheet th,#sheet td{color:#000;background:none;text-align:left;white-space:normal;vertical-align:middle;overflow-wrap:anywhere}
+ #sheet th{font-size:11pt;border-block:1.3pt solid;padding:2.5mm 1mm}
+ #sheet td{font-size:16pt;padding:2.2mm 1mm;border-bottom:.6pt solid #999;font-weight:700}
+ #sheet small{display:block;font-size:10pt;font-weight:400;margin-top:1mm}
+ #sheet th:last-child{text-align:center}
+ .pick{display:flex;align-items:center;justify-content:center;gap:3mm;font-size:12pt}
+ .pick strong{display:grid;place-items:center;box-sizing:border-box;min-width:17mm;height:17mm;padding-inline:1mm;border:1.8pt solid;border-radius:50%;font-size:clamp(12pt,calc(36pt - var(--digits)*5pt),24pt);line-height:1;white-space:nowrap}
+ .sheet-total{border-top:1.4pt solid;padding:4mm 1mm;font-size:14pt;break-before:avoid}
+}

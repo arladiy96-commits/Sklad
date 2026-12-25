@@ -124,3 +124,13 @@ test('Multiple invoices for one destination stay separate and add up',()=>{
   assert.equal(directionLabel({number:'2',direction:'Город'}),'Город');
   assert.throws(()=>checkDirection('   '));
 });
+
+import {printProduct} from '../src/core.js';
+test('Print grade first, retaining brand and unknown item descriptions',()=>{
+  const s=initialState();
+  assert.deepEqual(printProduct(s.catalog[0]),{grade:'1 сорт',detail:'Мука Тамерлан'});
+  assert.deepEqual(printProduct(s.catalog[1]),{grade:'Высший сорт',detail:'Мука Тамерлан'});
+  assert.equal(printProduct({name:'Отруби, 20 кг',bagWeightKg:20}).grade,'Отруби');
+  assert.equal(printProduct({name:'Мука в/с 2 кг',bagWeightKg:2}).grade,'В/с');
+  assert.equal(printProduct({name:'Смесь 5 кг',bagWeightKg:10}).grade,'Смесь 5 кг');
+});

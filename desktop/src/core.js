@@ -135,3 +135,16 @@ export function checkDirection(raw){
   assert(name.length<=100,'Направление не должно превышать 100 символов');
   return name;
 }
+
+// Separate a recognizable grade without losing the brand or other product details.
+export function printProduct(product){
+  const name=product.name.trim();
+  const size=name.match(/(?:^|[\s,;(]+)(\d+(?:[.,]\d+)?)\s*кг\.?\)?$/iu);
+  const base=size&&number(size[1])===product.bagWeightKg?name.slice(0,size.index).trim()||name:name;
+  const match=base.match(/(?:^|[\s,;(])((?:высший|первый|второй|третий|[123](?:-?й)?)\s+сорт(?:а)?|[в123]\s*\/\s*с)(?=$|[\s,;)])/iu);
+  if(!match)return {grade:base,detail:''};
+  const grade=match[1];
+  const clean=s=>s.replace(/^[\s,;()]+|[\s,;()]+$/g,'');
+  const detail=[clean(base.slice(0,match.index)),clean(base.slice(match.index+match[0].length))].filter(Boolean).join(' · ');
+  return {grade:grade[0].toUpperCase()+grade.slice(1),detail};
+}

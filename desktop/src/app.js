@@ -1,5 +1,5 @@
 import {openStore,save} from './quick.js';
-import {day,documents,directionLabel,checkDirection,fullCode,fmt,number,uid,productByCode,itemError,pack,quantity,invoiceLines,setCatalogProduct,csv} from './core.js';
+import {day,documents,directionLabel,checkDirection,fullCode,fmt,number,uid,productByCode,itemError,pack,quantity,invoiceLines,setCatalogProduct,csv,printProduct} from './core.js';
 import './style.css';
 
 const $=id=>document.getElementById(id);
@@ -172,10 +172,22 @@ function prepareSheet(key){
   else if(key!=null)batch=Number(key);
   try{
     const data=output();
-    $('sheet').innerHTML=`<h1>Сводка · ${label(batch>=0?day(state.batches[batch].finishedAt):date)}</h1>
-      <p>Направления · ${list().map(i=>esc(directionLabel(i))).join(', ')}</p>
-      <table>${data.map(row=>'<tr>'+row.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')}</table>`;
-
+    const items=rows().map(line=>({...line,...printProduct(line.product)}))
+      .sort((a,b)=>a.grade.localeCompare(b.grade,'ru',{numeric:true})||
+        a.detail.localeCompare(b.detail,'ru')||a.product.bagWeightKg-b.product.bagWeightKg);
+    const directions=[...new Set(list().map(directionLabel))];
+    const totals=data.slice(items.length+2).map(r=>r[3]+' '+r[4]);
+    $('sheet').innerHTML=`<div class="sheet-title"><h1>Лист сборки</h1>
+      <b>${label(batch>=0?day(state.batches[batch].finishedAt):date)}</b></div>
+      <p>${directions.length===1?'Направление':'Направления'} · <b>${directions.map(esc).join(', ')}</b></p>
+      <table><colgroup><col style="width:44%"><col style="width:26%"><col style="width:30%"></colgroup>
+      <thead><tr><th>Сорт / товар</th><th>Вес</th><th>Количество</th></tr></thead>
+      <tbody>${items.map(l=>`<tr>
+        <td>${esc(l.grade)}<small>${l.detail?esc(l.detail)+' · ':''}${esc(short(l.product.code))}</small></td>
+        <td>${fmt(l.product.bagWeightKg)} кг<small>${fmt(l.kg)} кг всего</small></td>
+        <td><div class="pick"><strong style="--digits:${String(l.total).length}">${l.total}</strong>${l.unit}</div></td>
+      </tr>`).join('')}</tbody></table>
+      <div class="sheet-total"><b>Итого · ${weight(items)} кг</b><b>${totals.join('　')}</b></div>`;
   }finally{date=old;batch=-1;}
 }
 let printing=false;
