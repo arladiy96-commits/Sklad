@@ -194,3 +194,12 @@ export function invoiceForPrint(s,invoice){
   assert(invoice&&!invoice.draft&&invoice.items?.length,'Сначала выбери сформированную накладную');
   return invoiceLines(s,[invoice]);
 }
+
+// The same destination and even a restored invoice ID can occur in different batches.
+export function removeInvoice(s,{batch,index,id,draft}){
+  const docs=batch===-1?s.invoices:s.batches[batch]?.invoices;
+  const target=docs?.[index];
+  assert(target&&target.id===id&&Boolean(target.draft)===draft,'Запись изменилась. Обнови страницу.');
+  docs.splice(index,1);
+  if(batch!==-1&&!docs.length)s.batches.splice(batch,1);
+}

@@ -124,3 +124,7 @@ header small.stale:before{background:#ffab65}
 .invoice-actions,.history-invoice{display:flex;align-items:center;flex-wrap:wrap;gap:.5em}
 .history-invoice{justify-content:space-between;border-top:1px solid #cfdae2}
 .history-invoice h3{margin:.6em 0}
+.draft-controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.link.danger{color:#aa3026}
+.link.danger:hover{background:#fff0ed;border-radius:6px}
+.history-invoice h3{margin-right:auto}

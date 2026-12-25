@@ -193,3 +193,24 @@ test('Picking sheet is scoped to one truck even for identical destinations',()=>
   assert.throws(()=>invoiceForPrint(s));
   assert.throws(()=>invoiceForPrint(s,{...s.invoices[0],draft:true}));
 });
+
+import {removeInvoice} from '../src/core.js';
+test('Delete only the chosen invoice, preserving other trucks and archived copies',()=>{
+  const s=initialState();
+  const make=(id,kg)=>({id,direction:'Булаево',createdAt:new Date().toISOString(),items:[{code:fullCode('1955'),kg}]});
+  s.invoices=[make('a',500),make('b',75)];
+  s.batches=[{invoices:[make('a',100),make('b',200)]}];
+  const id=startDraft(s,'Булаево');
+  assert.throws(()=>removeInvoice(s,{batch:-1,index:2,id,draft:false}));
+  removeInvoice(s,{batch:-1,index:2,id,draft:true});
+  assert.equal(invoiceLines(s)[0].kg,575);
+  removeInvoice(s,{batch:-1,index:0,id:'a',draft:false});
+  assert.equal(invoiceLines(s)[0].kg,75);
+  assert.equal(s.batches[0].invoices.length,2);
+  assert.throws(()=>removeInvoice(s,{batch:-1,index:0,id:'a',draft:false}));
+  removeInvoice(s,{batch:0,index:1,id:'b',draft:false});
+  assert.equal(s.batches[0].invoices[0].id,'a');
+  removeInvoice(s,{batch:0,index:0,id:'a',draft:false});
+  assert.equal(s.batches.length,0);
+  assert.equal(s.invoices.length,1);
+});

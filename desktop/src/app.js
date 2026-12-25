@@ -1,5 +1,5 @@
 import {openStore,save} from './quick.js';
-import {day,documents,directionLabel,checkDirection,fullCode,fmt,number,startDraft,finishDraft,productByCode,itemError,pack,quantity,invoiceLines,setCatalogProduct,csv,printProduct,mergeItems,invoiceForPrint} from './core.js';
+import {day,documents,directionLabel,checkDirection,fullCode,fmt,number,startDraft,finishDraft,productByCode,itemError,pack,quantity,invoiceLines,setCatalogProduct,csv,printProduct,mergeItems,invoiceForPrint,removeInvoice} from './core.js';
 import './style.css';
 
 const $=id=>document.getElementById(id);
@@ -86,7 +86,8 @@ function invoicePanel(inv){
     ${inv.draft?`<div class="finish-bar">
       <button class="link" data-act="undo" ${undo?.id===inv.id?'':'disabled'}>${icon('back')} Отменить ввод</button>
       <button class="primary" data-act="finish" ${items.length?'':'disabled'}>Сформировать</button></div>
-      <button class="link" data-act="close">Сохранить как черновик</button>`:
+      <div class="draft-controls"><button class="link" data-act="close">Сохранить как черновик</button>
+      <button class="link danger" data-act="delete-draft">Удалить черновик</button></div>`:
       `<div class="buttons invoice-actions"><button class="link" data-act="reopen">Изменить</button><button class="link" data-act="close">Закрыть</button><button class="primary" data-act="print">${icon('print')} Печать накладной</button></div>`}`;
 }
 function desk(){
@@ -112,7 +113,8 @@ function history(){
   const days=[...new Set(state.invoices.filter(i=>!i.draft).map(i=>day(i.createdAt)))].sort().reverse();
   const section=(name,docs)=>`<details><summary><b>${esc(name)}</b><span>${docs.length} ${countLabel(docs.length)} · ${weight(docs.flatMap(i=>i.items))} кг</span></summary>
     ${docs.map(i=>`<div class="history-invoice"><h3>${esc(directionLabel(i))} · ${clock(i)} · ${weight(i.items)} кг</h3>
-      <button class="link" data-act="archive-print" data-key="${historyDocs.push(i)-1}">${icon('print')} Печать накладной</button></div>
+      <button class="link" data-act="archive-print" data-key="${historyDocs.push(i)-1}">${icon('print')} Печать накладной</button>
+      <button class="link danger" data-act="delete-history" data-key="${historyDocs.length-1}">Удалить накладную</button></div>
       ${i.items.map(x=>`<p>${esc(x.code)} · ${esc(x.savedName??prod(x)?.name)} — ${fmt(x.kg)} кг</p>`).join('')}`).join('')}
     </details>`;
   return `<article><h1>История</h1>${days.map(d=>section(label(d),documents(state,d))).join('')}
@@ -120,7 +122,11 @@ function history(){
   ${days.length||state.batches.length?'':'Здесь появятся сохранённые накладные.'}</article>`;
 }
 function render(){
+  const openGroups=new Set([...document.querySelectorAll('article details[open] summary b')].map(el=>el.textContent));
   $('app').innerHTML=titleBar()+({desk,catalog,history}[view])();
+  if(view==='history')for(const group of document.querySelectorAll('article details')){
+    if(openGroups.has(group.querySelector('summary b').textContent))group.open=true;
+  }
   ($('destination')||$('code'))?.focus();
   if(stale)markStale();
   document.title='Склад · '+({desk:'Накладные',catalog:'Справочник',history:'История'}[view]);
@@ -225,6 +231,21 @@ window.addEventListener('beforeprint',()=>{
     prepareSheet(selected());
   }catch(e){$('sheet').textContent=e.message;}
 });
+async function confirmRemoval(doc,draft){
+  if(!doc||Boolean(doc.draft)!==draft)return;
+  const batch=state.invoices.includes(doc)?-1:state.batches.findIndex(b=>b.invoices.includes(doc));
+  const docs=batch===-1?state.invoices:state.batches[batch].invoices;
+  const location={batch,index:docs.indexOf(doc),id:doc.id,draft};
+  const name=draft?'черновик':'накладную';
+  const message=[
+    'Удалить '+name+' «'+directionLabel(doc)+'»?',
+    label(day(doc.createdAt))+' · '+clock(doc)+' · '+weight(doc.items)+' кг',
+    'Все позиции будут удалены. Отменить удаление нельзя.'
+  ].join('\n');
+  if(!confirm(message))return;
+  const wasSelected=doc===selected();
+  return change(s=>removeInvoice(s,location),()=>{if(wasSelected)resetPanel();});
+}
 async function handle(action,key){
   if(stale)throw Error(refreshMessage);
   if(view==='desk'&&date!==day()&&!['desk','catalog','history','new'].includes(action)){
@@ -251,11 +272,13 @@ async function handle(action,key){
       if(inv&&!inv.draft&&confirm('Вернуть накладную в черновики? До повторного формирования она не войдёт в сводку.'))
         return change(s=>{find(s).draft=true;});
       return;
+    case 'delete-draft':return confirmRemoval(inv,true);
+    case 'delete-history':return confirmRemoval(historyDocs[Number(key)],false);
     case 'rename':
       modal('Изменить направление',field('Город или покупатель','direction',inv.direction||'').replace('<input ','<input list="places" '),v=>{
         const name=checkDirection(v.direction);
         return change(s=>find(s).direction=name);
-      },inv?()=>{if(confirm('Удалить накладную со всеми строками?'))return change(s=>s.invoices=s.invoices.filter(i=>i.id!==active),()=>active=null);}:null);return;
+      });return;
     case 'add':{
       if(date!==day()){fresh();throw Error('Начался новый день. Введи позицию заново.');}
       if(!inv?.draft)return;
