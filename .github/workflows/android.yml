@@ -1,68 +1,45 @@
-name: Android APK
-
+name: Склад Android
 on:
   push:
     branches: [main]
-    paths: ['lib/**', 'assets/**', 'pubspec.yaml', 'test/**', '.github/workflows/android.yml']
-  pull_request:
-    branches: [main]
-    paths: ['lib/**', 'assets/**', 'pubspec.yaml', 'test/**', '.github/workflows/android.yml']
+    paths: ['mobile/**', 'desktop/src/core.js', 'desktop/src/style.css', '.github/workflows/android.yml']
   workflow_dispatch:
-
 permissions:
-  contents: write
-
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/setup-java@v4
         with:
-          channel: stable
-          cache: true
-      - name: Prepare Android project
-        run: |
-          flutter create --platforms=android --project-name sklad --org kz.sklad .
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("android/app/build.gradle.kts")
-          if p.exists():
-              text = p.read_text().replace("minSdk = flutter.minSdkVersion", "minSdk = 24")
-              marker = 'signingConfig = signingConfigs.getByName("debug")'
-              if marker not in text:
-                  raise RuntimeError("Could not find release signing block")
-              text = text.replace(marker, marker + '\n            isMinifyEnabled = false\n            isShrinkResources = false')
-              p.write_text(text)
-          else:
-              raise RuntimeError("Expected Flutter Kotlin Gradle project")
-          manifest = Path("android/app/src/main/AndroidManifest.xml")
-          source = manifest.read_text().replace('android:label="sklad"', 'android:label="Склад"')
-          source = source.replace('<application', '<uses-permission android:name="android.permission.CAMERA"/>\n    <application', 1)
-          manifest.write_text(source)
-          PY
-      - name: Remove generated template test
-        run: rm -f test/widget_test.dart
-      - run: flutter pub get
-      - run: dart format lib test
-      - run: flutter analyze --no-fatal-infos
-      - run: flutter test
-      - run: flutter build apk --release
-      - name: Verify that APK exists
-        run: test -s build/app/outputs/flutter-apk/app-release.apk
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test desktop/test/*.test.mjs
+      - run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - run: bash mobile/build.sh
+        env:
+          SIGN_KEY: ${{ secrets.SKLAD_KEYSTORE_BASE64 }}
+          SIGN_PASS: ${{ secrets.SKLAD_STORE_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
-          name: Sklad-Android-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
-          retention-days: 30
-      - name: Publish test APK in GitHub Releases
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
+          name: Sklad-Android
+          path: mobile/build/Sklad.apk
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Sklad-Android
+      - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk Sklad-Inventory-v0.2.0.apk
-          tag="v0.2.0-inventory"
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --title "Склад 0.2.0 · Инвентаризация" --notes "Тестовая Android-версия: QR, Code 128, сканирование заводских кодов, карточки товаров, движение остатков, пересчёт, CSV и резервные копии JSON."
-          gh release upload "$tag" Sklad-Inventory-v0.2.0.apk --clobber
-
+          gh release create "mobile-3.0.${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" Sklad.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Склад · Android 3.0" --notes "Новая автономная версия для телефона. Ручной ввод и печать по одной машине. Отдельная установка, без переноса данных из прежнего приложения. Тестовая сборка."
