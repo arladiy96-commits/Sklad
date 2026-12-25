@@ -1,5 +1,5 @@
 import {openStore,save} from './quick.js';
-import {day,documents,directionLabel,checkDirection,fullCode,fmt,number,uid,productByCode,itemError,pack,quantity,invoiceLines,setCatalogProduct,csv,printProduct} from './core.js';
+import {day,documents,directionLabel,checkDirection,fullCode,fmt,number,uid,productByCode,itemError,pack,quantity,invoiceLines,setCatalogProduct,csv,printProduct,mergeItems} from './core.js';
 import './style.css';
 
 const $=id=>document.getElementById(id);
@@ -63,7 +63,7 @@ function directionOptions(){
   return `<datalist id="places">${[...recent].slice(0,100).map(name=>`<option value="${esc(name)}"></option>`).join('')}</datalist>`;
 }
 function desk(){
-  const inv=selected(),items=inv?.items??[];
+  const inv=selected(),items=mergeItems(state,inv?.items??[]);
   return `<main><section class="rail"><h2>Накладные</h2>
     <button class="outline" data-act="new">＋ Новая накладная</button>
     ${[...list()].reverse().map(i=>`<button class="doc ${i===inv?'chosen':''}" data-act="select" data-key="${esc(i.id)}">
@@ -228,23 +228,30 @@ async function handle(action,key){
       const x=checkItem($('code').value,$('kg').value);
       const id=inv?.id??uid();
       return change(s=>{
-        if(inv)find(s).items.push(x);
+        if(inv)find(s).items=mergeItems(s,[...inv.items,x]);
         else s.invoices.push({id,direction,createdAt:new Date().toISOString(),items:[x]});
       },()=>{active=id;pending='';undo={id,before:inv};});
     }
-    case 'undo':
+    case 'undo':{
       if(!undo||undo.id!==active)return;
+      const before=undo.before;
       return change(s=>{
-        if(undo.before)s.invoices[s.invoices.findIndex(i=>i.id===active)]=undo.before;
+        if(before)s.invoices[s.invoices.findIndex(i=>i.id===active)]=before;
         else s.invoices=s.invoices.filter(i=>i.id!==active);
-      },()=>{if(!inv||inv.items.length===1){pending=inv?.direction||'';active=null;}});
+      },()=>{if(!before){pending=inv?.direction||'';active=null;}});
+    }
     case 'edit':{
-      const x=inv.items[key];
+      const items=mergeItems(state,inv.items);
+      const x=items[key];
       modal('Изменить позицию',field('Код товара','code',short(x.code))+field('Вес, кг','kg',x.kg),
-        v=>change(s=>find(s).items[key]=checkItem(v.code,v.kg)),()=>{
-          const last=inv.items.length===1;
+        v=>change(s=>{
+          const replacement=checkItem(v.code,v.kg);
+          const updated=items.map((item,i)=>i===Number(key)?replacement:item);
+          find(s).items=mergeItems(s,updated);
+        }),()=>{
+          const last=items.length===1;
           if(confirm(last?'Удалить последнюю позицию и накладную?':'Удалить позицию?'))
-            return change(s=>{if(last)s.invoices=s.invoices.filter(i=>i.id!==active);else find(s).items.splice(Number(key),1);},()=>{if(last)active=null;});
+            return change(s=>{if(last)s.invoices=s.invoices.filter(i=>i.id!==active);else find(s).items=items.filter((_,i)=>i!==Number(key));},()=>{if(last)active=null;});
         });return;
     }
     case 'product':{

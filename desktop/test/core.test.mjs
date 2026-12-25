@@ -134,3 +134,24 @@ test('Print grade first, retaining brand and unknown item descriptions',()=>{
   assert.equal(printProduct({name:'Мука в/с 2 кг',bagWeightKg:2}).grade,'В/с');
   assert.equal(printProduct({name:'Смесь 5 кг',bagWeightKg:10}).grade,'Смесь 5 кг');
 });
+
+import {mergeItems} from '../src/core.js';
+test('Repeated codes add to the original row without modifying undo data',()=>{
+  const s=initialState();
+  const items=[{code:fullCode('1955'),kg:50},{code:fullCode('1950'),kg:25}];
+  const result=mergeItems(s,[...items,{code:'Н00001955',kg:75}]);
+  assert.deepEqual(result,[{code:'H00001955',kg:125},items[1]]);
+  assert.equal(items[0].kg,50);
+  assert.equal(quantity(result[0],s.catalog[0]),5);
+  assert.deepEqual(mergeItems(s,items),items);
+});
+test('Pallet and fractional weights merge exactly, invalid entries stay visible',()=>{
+  const s=initialState();
+  for(const [size,a,b,expected] of [[2,80,160,240],[0.1,0.1,0.2,0.3]]){
+    const code=fullCode(size===2?'222':'333');
+    setCatalogProduct(s,{code,name:'Мука',bagWeightKg:size});
+    assert.deepEqual(mergeItems(s,[{code,kg:a},{code,kg:b}]),[{code,kg:expected}]);
+  }
+  const invalid={code:fullCode('222'),kg:4};
+  assert.equal(mergeItems(s,[invalid,invalid]).length,2);
+});

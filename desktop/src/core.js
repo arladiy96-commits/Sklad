@@ -148,3 +148,29 @@ export function printProduct(product){
   const detail=[clean(base.slice(0,match.index)),clean(base.slice(match.index+match[0].length))].filter(Boolean).join(' · ');
   return {grade:grade[0].toUpperCase()+grade.slice(1),detail};
 }
+
+// Work on one invoice only. Preserve first occurrence order and leave
+// invalid legacy rows separate so their errors cannot cancel each other.
+export function mergeItems(state,items){
+  const result=[],byCode=new Map();
+  for(const item of items){
+    if(itemError(item,state)){result.push(item);continue;}
+    const code=codeOf(item.code);
+    const index=byCode.get(code);
+    if(index===undefined){
+      byCode.set(code,result.length);
+      result.push(item);
+      continue;
+    }
+    const previous=result[index];
+    const total=grams(previous.kg)+grams(item.kg);
+    const merged={code,kg:total/1000};
+    assert(Number.isSafeInteger(total)&&grams(merged.kg)===total&&!itemError(merged,state),
+      'Слишком большой суммарный вес позиции');
+    if(previous.savedName)merged.savedName=previous.savedName;
+    if(previous.price!=null||previous.amount!=null||previous.sources||item.price!=null||item.amount!=null)
+      merged.sources=[...(previous.sources??[previous]),...(item.sources??[item])];
+    result[index]=merged;
+  }
+  return result;
+}
