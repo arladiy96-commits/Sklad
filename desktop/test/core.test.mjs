@@ -155,3 +155,29 @@ test('Pallet and fractional weights merge exactly, invalid entries stay visible'
   const invalid={code:fullCode('222'),kg:4};
   assert.equal(mergeItems(s,[invalid,invalid]).length,2);
 });
+
+import {startDraft,finishDraft} from '../src/core.js';
+test('Only finished invoices count, old invoices remain in the daily summary',()=>{
+  const s=initialState(),item={code:fullCode('1955'),kg:50};
+  s.invoices.push({id:'old',number:'1',createdAt:new Date().toISOString(),items:[item]});
+  assert.throws(()=>startDraft(s,' '));
+  const id=startDraft(s,'Булаево');
+  assert.throws(()=>finishDraft(s,id));
+  s.invoices[1].items.push(item);
+  assert.equal(documents(s,day()).length,1);
+  assert.equal(invoiceLines(s)[0].kg,50);
+  finishDraft(s,id);
+  assert.equal(documents(s,day()).length,2);
+  assert.equal(invoiceLines(s)[0].kg,100);
+  assert.throws(()=>finishDraft(s,id));
+});
+test('Unfinished invoices from previous days count on completion only',()=>{
+  const s=initialState(),id=startDraft(s,'Город'),doc=s.invoices[0];
+  doc.createdAt='2000-01-01T12:00:00Z';
+  doc.items.push({code:fullCode('1955'),kg:24});
+  assert.throws(()=>finishDraft(s,id));
+  assert.equal(invoiceLines(s).length,0);
+  doc.items[0].kg=25;
+  finishDraft(s,id);
+  assert.equal(documents(s,day())[0].id,id);
+});

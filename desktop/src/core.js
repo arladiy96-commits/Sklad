@@ -62,7 +62,7 @@ export const itemError = (item,state) => {
     return 'Цена × количество не совпадает с суммой';
   return null;
 };
-export function invoiceLines(state,invoices=state.invoices) {
+export function invoiceLines(state,invoices=state.invoices.filter(i=>!i.draft)) {
   const map=new Map();
   for(const inv of invoices)for(const item of inv.items){
     const error=itemError(item,state);
@@ -123,7 +123,7 @@ export function day(value=new Date()){
   return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 }
 export function documents(s,date){
-  return s.invoices.filter(i=>day(i.createdAt)===date);
+  return s.invoices.filter(i=>!i.draft&&day(i.createdAt)===date);
 }
 
 export function directionLabel(inv){
@@ -173,4 +173,18 @@ export function mergeItems(state,items){
     result[index]=merged;
   }
   return result;
+}
+
+export function startDraft(s,direction){
+  const doc={id:uid(),direction:checkDirection(direction),createdAt:new Date().toISOString(),items:[],draft:true};
+  s.invoices.push(doc);
+  return doc.id;
+}
+export function finishDraft(s,id){
+  const doc=s.invoices.find(i=>i.id===id);
+  assert(doc?.draft,'Выбери черновик');
+  validateInvoice(s,doc,id);
+  doc.finishedAt=new Date().toISOString();
+  if(day(doc.createdAt)!==day(doc.finishedAt))doc.createdAt=doc.finishedAt;
+  doc.draft=false;
 }
