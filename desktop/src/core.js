@@ -188,3 +188,9 @@ export function finishDraft(s,id){
   if(day(doc.createdAt)!==day(doc.finishedAt))doc.createdAt=doc.finishedAt;
   doc.draft=false;
 }
+
+// Never default to a daily list when printing a picking sheet.
+export function invoiceForPrint(s,invoice){
+  assert(invoice&&!invoice.draft&&invoice.items?.length,'Сначала выбери сформированную накладную');
+  return invoiceLines(s,[invoice]);
+}

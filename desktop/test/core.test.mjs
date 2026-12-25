@@ -181,3 +181,15 @@ test('Unfinished invoices from previous days count on completion only',()=>{
   finishDraft(s,id);
   assert.equal(documents(s,day())[0].id,id);
 });
+
+import {invoiceForPrint} from '../src/core.js';
+test('Picking sheet is scoped to one truck even for identical destinations',()=>{
+  const s=initialState();
+  const make=(direction,kg)=>({direction,items:[{code:fullCode('1955'),kg}]});
+  s.invoices=[make('Булаево',500),make('Булаево',75),make('Город',100)];
+  assert.equal(invoiceForPrint(s,s.invoices[0])[0].total,20);
+  assert.equal(invoiceForPrint(s,s.invoices[1])[0].total,3);
+  assert.equal(invoiceLines(s)[0].kg,675);
+  assert.throws(()=>invoiceForPrint(s));
+  assert.throws(()=>invoiceForPrint(s,{...s.invoices[0],draft:true}));
+});

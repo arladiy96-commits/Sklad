@@ -121,3 +121,6 @@ header small.stale:before{background:#ffab65}
 .done{color:#006e63;font-weight:600}
 .finish-bar{display:flex;align-items:center;justify-content:space-between;gap:.5em;flex-wrap:wrap;position:sticky;bottom:0;background:white;padding:.7em 0}
 @media(max-width:760px){.idle{margin-top:0}.finish-bar{font-size:13px}}
+.invoice-actions,.history-invoice{display:flex;align-items:center;flex-wrap:wrap;gap:.5em}
+.history-invoice{justify-content:space-between;border-top:1px solid #cfdae2}
+.history-invoice h3{margin:.6em 0}

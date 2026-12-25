@@ -1,5 +1,5 @@
 import {openStore,save} from './quick.js';
-import {day,documents,directionLabel,checkDirection,fullCode,fmt,number,startDraft,finishDraft,productByCode,itemError,pack,quantity,invoiceLines,setCatalogProduct,csv,printProduct,mergeItems} from './core.js';
+import {day,documents,directionLabel,checkDirection,fullCode,fmt,number,startDraft,finishDraft,productByCode,itemError,pack,quantity,invoiceLines,setCatalogProduct,csv,printProduct,mergeItems,invoiceForPrint} from './core.js';
 import './style.css';
 
 const $=id=>document.getElementById(id);
@@ -20,7 +20,7 @@ const weight=items=>fmt(kilos(items));
 const label=date=>new Date(date+'T12:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'});
 const clock=i=>new Date(i.createdAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
 const countLabel=n=>n%100>=11&&n%100<=14?'накладных':n%10===1?'накладная':[2,3,4].includes(n%10)?'накладные':'накладных';
-let state,active,undo,creating=false,pending='',busy=false,view='desk',date=day(),batch=-1;
+let state,active,undo,creating=false,pending='',busy=false,view='desk',date=day();
 const updates=typeof BroadcastChannel==='function'?new BroadcastChannel('sklad-desktop-v1'):null;
 let stale=false;
 const refreshMessage='Данные изменились в другой вкладке. Обнови страницу перед продолжением.';
@@ -33,7 +33,7 @@ function markStale(){
 updates?.addEventListener('message',e=>{
   if(state&&e.data>(state.revision??0))markStale();
 });
-const list=()=>batch>=0?state.batches[batch].invoices:documents(state,date);
+const list=()=>documents(state,date);
 const drafts=()=>state.invoices.filter(i=>i.draft);
 const selected=()=>state.invoices.find(i=>i.id===active);
 const prod=x=>productByCode(state,x.code);
@@ -57,8 +57,7 @@ function overview(){
     ${lines.map(l=>`<details><summary><code>${esc(short(l.product.code))}</code>
       <div>${esc(l.product.name)}<small>${fmt(l.kg)} кг</small></div><b>${l.total} ${l.unit}</b></summary>
       ${list().flatMap(i=>i.items.filter(x=>prod(x)?.code===l.product.code).map(x=>`<p>${esc(directionLabel(i))} · ${clock(i)} · ${fmt(x.kg)} кг · ${quantity(x,l.product)} ${l.unit}</p>`)).join('')}</details>`).join('')}
-    <button class="outline" data-act="print" ${n?'':'disabled'}>${icon('print')} Печать сводки</button>
-    ${n?'<button class="link" data-act="csv">CSV для Excel</button>':''}`}</aside>`;
+    ${n?'<button class="link" data-act="csv">Сводка за день · CSV</button>':''}`}</aside>`;
 }
 function directionOptions(){
   const recent=new Set([...state.invoices].reverse().map(i=>i.direction).filter(Boolean));
@@ -88,7 +87,7 @@ function invoicePanel(inv){
       <button class="link" data-act="undo" ${undo?.id===inv.id?'':'disabled'}>${icon('back')} Отменить ввод</button>
       <button class="primary" data-act="finish" ${items.length?'':'disabled'}>Сформировать</button></div>
       <button class="link" data-act="close">Сохранить как черновик</button>`:
-      `<div class="buttons"><button class="link" data-act="reopen">Изменить</button><button class="primary" data-act="close">Закрыть</button></div>`}`;
+      `<div class="buttons invoice-actions"><button class="link" data-act="reopen">Изменить</button><button class="link" data-act="close">Закрыть</button><button class="primary" data-act="print">${icon('print')} Печать накладной</button></div>`}`;
 }
 function desk(){
   const inv=selected();
@@ -107,13 +106,17 @@ function catalog(){
     <td>${fmt(p.bagWeightKg)} кг</td><td>${pack(p).count>1?'Палета · '+pack(p).count+' шт.':'Мешок'} · ${fmt(pack(p).kg)} кг</td>
     <td>${pencil('product',p.code)}</td></tr>`).join('')}</table></article>`;
 }
+let historyDocs=[];
 function history(){
+  historyDocs=[];
   const days=[...new Set(state.invoices.filter(i=>!i.draft).map(i=>day(i.createdAt)))].sort().reverse();
-  const section=(name,docs,key)=>`<details><summary><b>${esc(name)}</b><span>${docs.length} ${countLabel(docs.length)} · ${weight(docs.flatMap(i=>i.items))} кг</span></summary>
-    ${docs.map(i=>`<h3>${esc(directionLabel(i))} · ${clock(i)}</h3>${i.items.map(x=>`<p>${esc(x.code)} · ${esc(x.savedName??prod(x)?.name)} — ${fmt(x.kg)} кг</p>`).join('')}`).join('')}
-    <button class="outline" data-act="archive-print" data-key="${key}">Печать сводки</button></details>`;
-  return `<article><h1>История</h1>${days.map(d=>section(label(d),documents(state,d),d)).join('')}
-  ${state.batches.map((b,i)=>section('Сборка · '+label(day(b.finishedAt)),b.invoices,i)).join('')}
+  const section=(name,docs)=>`<details><summary><b>${esc(name)}</b><span>${docs.length} ${countLabel(docs.length)} · ${weight(docs.flatMap(i=>i.items))} кг</span></summary>
+    ${docs.map(i=>`<div class="history-invoice"><h3>${esc(directionLabel(i))} · ${clock(i)} · ${weight(i.items)} кг</h3>
+      <button class="link" data-act="archive-print" data-key="${historyDocs.push(i)-1}">${icon('print')} Печать накладной</button></div>
+      ${i.items.map(x=>`<p>${esc(x.code)} · ${esc(x.savedName??prod(x)?.name)} — ${fmt(x.kg)} кг</p>`).join('')}`).join('')}
+    </details>`;
+  return `<article><h1>История</h1>${days.map(d=>section(label(d),documents(state,d))).join('')}
+  ${state.batches.map(b=>section('Сборка · '+label(day(b.finishedAt)),b.invoices)).join('')}
   ${days.length||state.batches.length?'':'Здесь появятся сохранённые накладные.'}</article>`;
 }
 function render(){
@@ -185,20 +188,20 @@ function output(){
   }
   return data;
 }
-function prepareSheet(key){
-  const old=date;
-  if(key?.includes('-'))date=key;
-  else if(key!=null)batch=Number(key);
-  try{
-    const data=output();
-    const items=rows().map(line=>({...line,...printProduct(line.product)}))
+function prepareSheet(inv){
+    $('sheet').replaceChildren();
+    if(stale)throw Error(refreshMessage);
+    const lines=invoiceForPrint(state,inv);
+    const items=lines.map(line=>({...line,...printProduct(line.product)}))
       .sort((a,b)=>a.grade.localeCompare(b.grade,'ru',{numeric:true})||
         a.detail.localeCompare(b.detail,'ru')||a.product.bagWeightKg-b.product.bagWeightKg);
-    const directions=[...new Set(list().map(directionLabel))];
-    const totals=data.slice(items.length+2).map(r=>r[3]+' '+r[4]);
+    const totals=['пал.','меш.'].map(unit=>{
+      const count=lines.reduce((sum,l)=>sum+(l.unit===unit?l.total:0),0);
+      return count?count+' '+unit:'';
+    }).filter(Boolean);
     $('sheet').innerHTML=`<div class="sheet-title"><h1>Лист сборки</h1>
-      <b>${label(batch>=0?day(state.batches[batch].finishedAt):date)}</b></div>
-      <p>${directions.length===1?'Направление':'Направления'} · <b>${directions.map(esc).join(', ')}</b></p>
+      <b>${label(day(inv.createdAt))} · ${clock(inv)}</b></div>
+      <p>Направление · <b>${esc(directionLabel(inv))}</b></p>
       <table><colgroup><col style="width:44%"><col style="width:26%"><col style="width:30%"></colgroup>
       <thead><tr><th>Сорт / товар</th><th>Вес</th><th>Количество</th></tr></thead>
       <tbody>${items.map(l=>`<tr>
@@ -207,20 +210,19 @@ function prepareSheet(key){
         <td><div class="pick"><strong style="--digits:${String(l.total).length}">${l.total}</strong>${l.unit}</div></td>
       </tr>`).join('')}</tbody></table>
       <div class="sheet-total"><b>Итого · ${weight(items)} кг</b><b>${totals.join('　')}</b></div>`;
-  }finally{date=old;batch=-1;}
 }
 let printing=false;
-function printSheet(key){
-  prepareSheet(key);
+function printSheet(inv){
+  prepareSheet(inv);
   printing=true;
   try{window.print();}finally{printing=false;}
 }
 window.addEventListener('beforeprint',()=>{
   if(printing||!state)return;
   try{
-    if(view!=='desk'||date!==day()||busy||!list().length||$('dialog').open)
-      throw Error('Выбери сводку и нажми «Печать сводки»');
-    prepareSheet();
+    if(view!=='desk'||date!==day()||busy||$('dialog').open)
+      throw Error('Открой готовую накладную и нажми «Печать накладной»');
+    prepareSheet(selected());
   }catch(e){$('sheet').textContent=e.message;}
 });
 async function handle(action,key){
@@ -244,7 +246,7 @@ async function handle(action,key){
     }
     case 'finish':
       if($('code').value.trim()||$('kg').value.trim())throw Error('Добавь текущую позицию или очисти поля');
-      return change(s=>finishDraft(s,active),resetPanel);
+      return change(s=>finishDraft(s,active));
     case 'reopen':
       if(inv&&!inv.draft&&confirm('Вернуть накладную в черновики? До повторного формирования она не войдёт в сводку.'))
         return change(s=>{find(s).draft=true;});
@@ -288,7 +290,8 @@ async function handle(action,key){
         '<p>В палете 6 пачек по 1 кг, 4 по 2 кг или 4 по 3 кг. Остальные фасовки считаются мешками.</p>',
         v=>change(s=>setCatalogProduct(s,{oldCode:p?.code,code:v.code,name:v.name,bagWeightKg:number(v.kg),confirmedByWarehouse:true})));return;
     }
-    case 'archive-print':case 'print':printSheet(key);return;
+    case 'archive-print':printSheet(historyDocs[Number(key)]);return;
+    case 'print':printSheet(inv);return;
     case 'csv':{
       const a=document.createElement('a');
       a.href=URL.createObjectURL(new Blob([csv(output())],{type:'text/csv;charset=utf-8'}));
@@ -316,7 +319,14 @@ document.addEventListener('click',e=>{
 document.addEventListener('input',e=>{if(e.target.id==='destination'){pending=e.target.value;$('toast').textContent='';}if(['code','kg'].includes(e.target.id)){$('toast').textContent='';hint();}});
 let buffer=[];
 document.addEventListener('keydown',e=>{
-  if(!state||$('dialog').open||view!=='desk')return;
+  if(!state)return;
+  if((e.ctrlKey||e.metaKey)&&e.code==='KeyP'){
+    e.preventDefault();
+    if(view==='desk'&&!$('dialog').open)run(()=>handle('print'));
+    else showError('Нажми «Печать накладной» у нужного направления');
+    return;
+  }
+  if($('dialog').open||view!=='desk')return;
   if(busy){
     if(!e.ctrlKey&&!e.altKey&&(e.key.length===1||e.key==='Enter'||e.key==='F2')){
       e.preventDefault();
