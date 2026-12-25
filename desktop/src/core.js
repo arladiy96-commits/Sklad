@@ -66,7 +66,7 @@ export function invoiceLines(state,invoices=state.invoices) {
   const map=new Map();
   for(const inv of invoices)for(const item of inv.items){
     const error=itemError(item,state);
-    if(error)throw Error('№ '+inv.number+' · '+item.code+' — '+error);
+    if(error)throw Error(directionLabel(inv)+' · '+item.code+' — '+error);
     const p=productByCode(state,item.code);
     const bags=quantity(item,p);
     const key=p.code;
@@ -77,9 +77,12 @@ export function invoiceLines(state,invoices=state.invoices) {
 }
 export function validateInvoice(state,invoice,excludedId=null) {
   assert(invoice.items?.length>0,'Добавь хотя бы одну позицию');
+  if(invoice.direction!=null)checkDirection(invoice.direction);
+  else {
   const num=String(invoice.number??'').trim();
   assert(num.length>0,'Укажи номер накладной');
-  assert(!documents(state,day(invoice.createdAt)).some(i=>i.id!==excludedId && i.number.trim().toLowerCase()===num.toLowerCase()),'Номер накладной уже существует за этот день');
+  assert(!documents(state,day(invoice.createdAt)).some(i=>i.id!==excludedId && i.number!=null && i.number.trim().toLowerCase()===num.toLowerCase()),'Номер накладной уже существует за этот день');
+  }
   invoice.items.forEach((item,index)=>{
     const problem=itemError(item,state);
     if(problem)throw Error('Строка '+(index+1)+': '+problem);
@@ -122,9 +125,13 @@ export function day(value=new Date()){
 export function documents(s,date){
   return s.invoices.filter(i=>day(i.createdAt)===date);
 }
-export function nextNumber(list){
-  const used=new Set(list.map(i=>String(i.number)));
-  let n=list.length+1;
-  while(used.has(String(n)))n++;
-  return String(n);
+
+export function directionLabel(inv){
+  return inv.direction?.trim() || (inv.number!=null?'№ '+inv.number:'Без направления');
+}
+export function checkDirection(raw){
+  const name=String(raw??'').trim();
+  assert(name,'Укажи направление — город или покупателя');
+  assert(name.length<=100,'Направление не должно превышать 100 символов');
+  return name;
 }

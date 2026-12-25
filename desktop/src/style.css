@@ -94,3 +94,6 @@ dialog input{font-size:1em;height:44px}
  tr{break-inside:avoid}tr:first-child,tr:last-child{font-weight:bold}
 }
 header small.stale:before{background:#ffab65}
+.destination{display:block;margin-bottom:1em}
+.destination input{font-size:1.15em;height:2.5em}
+.doc div,.middle h1,article h3,#sheet p{overflow-wrap:anywhere;min-width:0}

@@ -1,5 +1,5 @@
 import {openStore,save} from './quick.js';
-import {day,documents,nextNumber,fullCode,fmt,number,uid,productByCode,itemError,pack,quantity,invoiceLines,setCatalogProduct,csv} from './core.js';
+import {day,documents,directionLabel,checkDirection,fullCode,fmt,number,uid,productByCode,itemError,pack,quantity,invoiceLines,setCatalogProduct,csv} from './core.js';
 import './style.css';
 
 const $=id=>document.getElementById(id);
@@ -37,7 +37,7 @@ const list=()=>batch>=0?state.batches[batch].invoices:documents(state,date);
 const selected=()=>list().find(i=>i.id===active);
 const prod=x=>productByCode(state,x.code);
 const rows=()=>invoiceLines(state,list());
-const problems=()=>list().flatMap(i=>i.items.filter(x=>itemError(x,state)).map(x=>'№ '+i.number+' · '+x.code+' — '+itemError(x,state)));
+const problems=()=>list().flatMap(i=>i.items.filter(x=>itemError(x,state)).map(x=>directionLabel(i)+' · '+x.code+' — '+itemError(x,state)));
 function titleBar(){
   return `<header><strong>${icon('cubes')}Склад</strong>
     ${[['desk','Накладные'],['catalog','Справочник'],['history','История']].map(([k,t])=>`<button data-act="${k}" class="${view===k?'on':''}">${t}</button>`).join('')}
@@ -54,17 +54,24 @@ function overview(){
     <span>${n} ${countLabel(n)}</span></div>
     ${lines.map(l=>`<details><summary><code>${esc(short(l.product.code))}</code>
       <div>${esc(l.product.name)}<small>${fmt(l.kg)} кг</small></div><b>${l.total} ${l.unit}</b></summary>
-      ${list().flatMap(i=>i.items.filter(x=>prod(x)?.code===l.product.code).map(x=>`<p>№ ${esc(i.number)} · ${fmt(x.kg)} кг · ${quantity(x,l.product)} ${l.unit}</p>`)).join('')}</details>`).join('')}
+      ${list().flatMap(i=>i.items.filter(x=>prod(x)?.code===l.product.code).map(x=>`<p>${esc(directionLabel(i))} · ${clock(i)} · ${fmt(x.kg)} кг · ${quantity(x,l.product)} ${l.unit}</p>`)).join('')}</details>`).join('')}
     <button class="outline" data-act="print" ${n?'':'disabled'}>${icon('print')} Печать сводки</button>
     ${n?'<button class="link" data-act="csv">CSV для Excel</button>':''}`}</aside>`;
+}
+function directionOptions(){
+  const recent=new Set([...state.invoices].reverse().map(i=>i.direction).filter(Boolean));
+  return `<datalist id="places">${[...recent].slice(0,100).map(name=>`<option value="${esc(name)}"></option>`).join('')}</datalist>`;
 }
 function desk(){
   const inv=selected(),items=inv?.items??[];
   return `<main><section class="rail"><h2>Накладные</h2>
     <button class="outline" data-act="new">＋ Новая накладная</button>
     ${[...list()].reverse().map(i=>`<button class="doc ${i===inv?'chosen':''}" data-act="select" data-key="${esc(i.id)}">
-      ${icon('file')}<div>№ ${esc(i.number)}<small>${clock(i)}</small></div><b>${weight(i.items)} кг</b></button>`).join('')}
-    </section><section class="middle"><h1>Накладная № ${esc(inv?.number||pending||nextNumber(list()))} ${pencil('rename','','Номер накладной')}</h1>
+      ${icon('file')}<div>${esc(directionLabel(i))}<small>${clock(i)}</small></div><b>${weight(i.items)} кг</b></button>`).join('')}
+    </section><section class="middle">${inv?
+      `<h1>${esc(directionLabel(inv))} ${pencil('rename','','Изменить направление')}</h1>`:
+      `<label class="destination">Направление<input id="destination" maxlength="100" list="places" autocomplete="off" placeholder="Город или покупатель" value="${esc(pending)}"></label>`}
+    ${directionOptions()}
     <div class="entry"><label>Код товара<input id="code" autocomplete="off" inputmode="numeric" placeholder="1955"></label>
     <label>Вес, кг<input id="kg" inputmode="decimal" autocomplete="off" placeholder="0"></label>
     <button class="primary" data-act="add">Добавить ↵</button>
@@ -87,7 +94,7 @@ function catalog(){
 function history(){
   const days=[...new Set(state.invoices.map(i=>day(i.createdAt)))].sort().reverse();
   const section=(name,docs,key)=>`<details><summary><b>${esc(name)}</b><span>${docs.length} ${countLabel(docs.length)} · ${weight(docs.flatMap(i=>i.items))} кг</span></summary>
-    ${docs.map(i=>`<h3>№ ${esc(i.number)} · ${clock(i)}</h3>${i.items.map(x=>`<p>${esc(x.code)} · ${esc(x.savedName??prod(x)?.name)} — ${fmt(x.kg)} кг</p>`).join('')}`).join('')}
+    ${docs.map(i=>`<h3>${esc(directionLabel(i))} · ${clock(i)}</h3>${i.items.map(x=>`<p>${esc(x.code)} · ${esc(x.savedName??prod(x)?.name)} — ${fmt(x.kg)} кг</p>`).join('')}`).join('')}
     <button class="outline" data-act="archive-print" data-key="${key}">Печать сводки</button></details>`;
   return `<article><h1>История</h1>${days.map(d=>section(label(d),documents(state,d),d)).join('')}
   ${state.batches.map((b,i)=>section('Сборка · '+label(day(b.finishedAt)),b.invoices,i)).join('')}
@@ -95,7 +102,7 @@ function history(){
 }
 function render(){
   $('app').innerHTML=titleBar()+({desk,catalog,history}[view])();
-  $('code')?.focus();
+  ($('destination')&&!pending?$('destination'):$('code'))?.focus();
   if(stale)markStale();
   document.title='Склад · '+({desk:'Накладные',catalog:'Справочник',history:'История'}[view]);
 }
@@ -134,11 +141,6 @@ async function change(fn,after=()=>{}){
   catch(e){$('status').textContent='Не сохранено';throw e;}
   state=next;updates?.postMessage(state.revision);undo=null;after();$('dialog').close();$('toast').textContent='';render();
 }
-function checkNumber(num){
-  if(!num)throw Error('Введи номер накладной');
-  if(list().some(i=>i.id!==active&&i.number.trim().toLowerCase()===num.toLowerCase()))
-    throw Error('Такая накладная уже есть за этот день');
-}
 function checkItem(code,kg){
   const x={code:fullCode(code),kg:number(kg)};
   const err=itemError(x,state);
@@ -171,7 +173,7 @@ function prepareSheet(key){
   try{
     const data=output();
     $('sheet').innerHTML=`<h1>Сводка · ${label(batch>=0?day(state.batches[batch].finishedAt):date)}</h1>
-      <p>Накладные · ${list().map(i=>esc(i.number)).join(', ')}</p>
+      <p>Направления · ${list().map(i=>esc(directionLabel(i))).join(', ')}</p>
       <table>${data.map(row=>'<tr>'+row.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')}</table>`;
 
   }finally{date=old;batch=-1;}
@@ -195,7 +197,7 @@ async function handle(action,key){
   if(view==='desk'&&date!==day()&&!['desk','catalog','history','new'].includes(action)){
     fresh();throw Error('Начался новый день. Проверь накладную и введи позицию заново.');
   }
-  const inv=selected(),num=inv?.number||pending||nextNumber(list());
+  const inv=selected();
   const find=s=>s.invoices.find(i=>i.id===active);
   switch(action){
     case 'desk':case 'catalog':case 'history':
@@ -203,19 +205,19 @@ async function handle(action,key){
     case 'new':fresh();return;
     case 'select':active=key;pending='';render();return;
     case 'rename':
-      modal('Номер накладной',field('Номер с бумаги','num',num,60),v=>{
-        const n=v.num.trim();checkNumber(n);
-        if(inv)return change(s=>find(s).number=n);
-        pending=n;$('dialog').close();render();
+      modal('Изменить направление',field('Город или покупатель','direction',inv.direction||'').replace('<input ','<input list="places" '),v=>{
+        const name=checkDirection(v.direction);
+        return change(s=>find(s).direction=name);
       },inv?()=>{if(confirm('Удалить накладную со всеми строками?'))return change(s=>s.invoices=s.invoices.filter(i=>i.id!==active),()=>active=null);}:null);return;
     case 'add':{
       if(date!==day()){fresh();throw Error('Начался новый день. Введи позицию заново.');}
-      checkNumber(num);
+      if(!inv&&!pending.trim())$('destination').focus();
+      const direction=inv?inv.direction:checkDirection(pending);
       const x=checkItem($('code').value,$('kg').value);
       const id=inv?.id??uid();
       return change(s=>{
         if(inv)find(s).items.push(x);
-        else s.invoices.push({id,number:num,createdAt:new Date().toISOString(),items:[x]});
+        else s.invoices.push({id,direction,createdAt:new Date().toISOString(),items:[x]});
       },()=>{active=id;pending='';undo={id,before:inv};});
     }
     case 'undo':
@@ -223,7 +225,7 @@ async function handle(action,key){
       return change(s=>{
         if(undo.before)s.invoices[s.invoices.findIndex(i=>i.id===active)]=undo.before;
         else s.invoices=s.invoices.filter(i=>i.id!==active);
-      },()=>{if(!inv||inv.items.length===1){pending=num;active=null;}});
+      },()=>{if(!inv||inv.items.length===1){pending=inv?.direction||'';active=null;}});
     case 'edit':{
       const x=inv.items[key];
       modal('Изменить позицию',field('Код товара','code',short(x.code))+field('Вес, кг','kg',x.kg),
@@ -256,30 +258,34 @@ async function run(fn){
     const key=buffer.shift();
     if(key==='F2'){if(!stale)fresh();continue;}
     const input=document.activeElement;
-    if(!['kg','code'].includes(input.id)){buffer=[];break;}
+    if(!['kg','code','destination'].includes(input.id)){buffer=[];break;}
     if(key==='Enter')input.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true}));
-    else{input.setRangeText(key,input.selectionStart,input.selectionEnd,'end');hint();}
+    else{input.setRangeText(key,input.selectionStart,input.selectionEnd,'end');input.dispatchEvent(new Event('input',{bubbles:true}));}
   }
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');
   if(b)run(()=>handle(b.dataset.act,b.dataset.key));
 });
-document.addEventListener('input',e=>{if(['code','kg'].includes(e.target.id)){$('toast').textContent='';hint();}});
+document.addEventListener('input',e=>{if(e.target.id==='destination'){pending=e.target.value;$('toast').textContent='';}if(['code','kg'].includes(e.target.id)){$('toast').textContent='';hint();}});
 let buffer=[];
 document.addEventListener('keydown',e=>{
   if(!state||$('dialog').open||view!=='desk')return;
   if(busy){
-    if(!e.ctrlKey&&!e.altKey&&/^(?:[0-9HhНн.,]|Enter|F2)$/.test(e.key)){
+    if(!e.ctrlKey&&!e.altKey&&(e.key.length===1||e.key==='Enter'||e.key==='F2')){
       e.preventDefault();
       if(!e.repeat)buffer.push(e.key);
     }
     return;
   }
   if(e.key==='F2'){e.preventDefault();run(()=>handle('new'));}
-  if(e.ctrlKey&&e.code==='KeyZ'&&!$('code').value&&!$('kg').value){e.preventDefault();run(()=>handle('undo'));}
+  if(e.target.id!=='destination'&&e.ctrlKey&&e.code==='KeyZ'&&!$('code').value&&!$('kg').value){e.preventDefault();run(()=>handle('undo'));}
   if(e.key!=='Enter'||e.repeat)return;
-  if(e.target.id==='code'){
+  if(e.target.id==='destination'){
+    e.preventDefault();
+    if(!pending.trim()){showError('Укажи направление — город или покупателя');return;}
+    $('code').select();
+  }else if(e.target.id==='code'){
     e.preventDefault();
     if(!productByCode(state,fullCode(e.target.value))?.active){e.target.select();buffer=[];showError('Проверь код в справочнике');return;}
     $('kg').select();

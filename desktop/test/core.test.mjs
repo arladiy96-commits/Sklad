@@ -29,13 +29,13 @@ test('Only whole pallets per row, summed across documents',()=>{
   assert.equal(fullCode('Н00001955'),'H00001955');
 });
 
-import {documents,day,nextNumber} from '../src/core.js';
-test('Daily totals, duplicate numbers and automatic numbering',()=>{
+import {documents,day,directionLabel,checkDirection} from '../src/core.js';
+test('Daily totals for older invoices',()=>{
   const s=initialState();
   for(const [d,n] of [[10,1],[11,1],[11,3]])
     s.invoices.push({number:String(n),createdAt:new Date(2026,11,d,12).toISOString(),items:[{code:'H00001955',kg:25}]});
   const list=documents(s,day(new Date(2026,11,11)));
-  assert.equal(nextNumber(list),'4');
+  assert.equal(directionLabel(list[0]),'№ 1');
   assert.equal(invoiceLines(s,list)[0].total,2);
 });
 
@@ -108,4 +108,19 @@ test('Old days and closed batches keep original product names and weights',()=>{
 });
 test('CSV exports a numeric decimal comma and escapes names',()=>{
   assert.equal(csv([['Мука "А"; Б',0.25]]),'\uFEFF"Мука ""А""; Б";"0,25"');
+});
+
+test('Multiple invoices for one destination stay separate and add up',()=>{
+  const s=initialState();
+  for(const id of ['a','b']){
+    const doc={id,direction:checkDirection('  Булаево '),items:[{code:fullCode('1955'),kg:50}]};
+    validateInvoice(s,doc);
+    s.invoices.push(doc);
+  }
+  assert.equal(directionLabel(s.invoices[0]),'Булаево');
+  assert.equal(invoiceLines(s)[0].total,4);
+  s.invoices[1].direction='ТОО «Покупатель»';
+  assert.equal(directionLabel(s.invoices[0]),'Булаево');
+  assert.equal(directionLabel({number:'2',direction:'Город'}),'Город');
+  assert.throws(()=>checkDirection('   '));
 });
