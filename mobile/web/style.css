@@ -12,7 +12,8 @@ header b{font-size:21px}
 header span{margin-left:auto;font-size:14px;color:#daedf7}
 header button{margin-left:-10px;width:42px}
 main{min-height:0;flex:1;overflow:auto;padding:16px 15px 25px;max-width:660px;width:100%;margin:auto}
-nav{background:white;border-top:1px solid #d2dfe7;padding:5px 0}
+nav{background:white;border-top:1px solid #d2dfe7;padding:5px 0 calc(5px + var(--bottom-safe,0px));flex-shrink:0}
+main:last-child{padding-bottom:calc(25px + var(--bottom-safe,0px))}
 nav button{flex:1;flex-direction:column;color:#617588;font-size:12px;gap:4px;min-height:55px;padding:3px 0}
 nav .active{color:#007966}
 nav .active svg{stroke-width:2.4}

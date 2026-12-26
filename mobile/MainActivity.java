@@ -72,18 +72,50 @@ public final class MainActivity extends Activity {
         }catch(Exception e){toast("Не удалось сохранить CSV");return;}
         toast("Сводка сохранена");
     }
+    private int bottomInset;
+    private void applyBottomInset(){
+        if(web==null)return;
+        float dp=bottomInset/getResources().getDisplayMetrics().density;
+        web.evaluateJavascript("document.documentElement.style.setProperty('--bottom-safe','"+dp+"px')",null);
+    }
+    private void immersiveNavigation(){
+        Window window=getWindow();
+        if(Build.VERSION.SDK_INT>=30){
+            WindowInsetsController controller=window.getInsetsController();
+            if(controller==null)return;
+            controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            controller.setSystemBarsAppearance(WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+            controller.hide(WindowInsets.Type.navigationBars());
+        }else{
+            window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                |View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        }
+    }
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(focused)immersiveNavigation();
+    }
     @Override public void onCreate(Bundle bundle){
         super.onCreate(bundle);
         store=new AtomicFile(new File(getFilesDir(),"sklad.json"));
         getWindow().setStatusBarColor(0xff102c45);
-        getWindow().setNavigationBarColor(0xff102c45);
+        getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+        if(Build.VERSION.SDK_INT>=29)getWindow().setNavigationBarContrastEnforced(false);
         FrameLayout root=new FrameLayout(this);
         root.setBackgroundColor(0xff102c45);
         if(Build.VERSION.SDK_INT>=30){
             getWindow().setDecorFitsSystemWindows(false);
             root.setOnApplyWindowInsetsListener((v,insets)->{
                 android.graphics.Insets p=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
-                v.setPadding(p.left,p.top,p.right,p.bottom);
+                // Keep the keyboard outside the WebView. Paint the app behind the gesture area.
+                int keyboard=insets.getInsets(WindowInsets.Type.ime()).bottom;
+                v.setPadding(p.left,p.top,p.right,keyboard);
+                int safe=Math.max(0,p.bottom-keyboard);
+                if(bottomInset!=safe){
+                    bottomInset=safe;
+                    v.post(this::applyBottomInset);
+                }
                 return WindowInsets.CONSUMED;
             });
         }
@@ -95,6 +127,10 @@ public final class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setBlockNetworkLoads(true);
         web.setWebViewClient(new WebViewClient(){
+            @Override public void onPageFinished(WebView v,String url){
+                applyBottomInset();
+                immersiveNavigation();
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req){return true;}
         });
         web.setWebChromeClient(new WebChromeClient());
