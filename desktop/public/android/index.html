@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#102c45">
+<title>Склад — скачать для Android</title>
+<meta name="description" content="Накладные, расчёт палет и мешков, печать листов сборки. Работает без интернета.">
+<meta property="og:title" content="Склад · Приложение для Android">
+<meta property="og:description" content="Создавай накладные и печатай листы сборки. Работает без интернета.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://arladiy96-commits.github.io/Sklad/android/">
+<meta property="og:image" content="https://arladiy96-commits.github.io/Sklad/android/cover.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="logo.svg">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf4f8;color:#102c45;font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100svh;padding:24px}
+main{background:white;max-width:830px;width:100%;border-radius:30px;box-shadow:0 20px 55px #14334a14;overflow:hidden}
+header{background:radial-gradient(ellipse at top right,#115461,transparent 68%),#102c45;color:white;padding:42px;display:flex;align-items:center;gap:40px;justify-content:space-between}
+section{max-width:425px}.brand{display:flex;align-items:center;gap:16px}.brand img{width:72px;border:1px solid #ffffff30;border-radius:19px}h1{font-size:42px;line-height:1.1;letter-spacing:-1.6px;margin:0}
+small{color:#9de4da;font-size:14px}p{margin:22px 0;color:#e0eef6;font-size:18px}
+a,button{display:flex;align-items:center;justify-content:center;gap:10px;border-radius:14px;text-decoration:none;font:inherit;font-weight:650;padding:16px;cursor:pointer;border:0;background:#49e0c3;color:#082e38}
+a:hover{background:#77f0d9}svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.meta{text-align:center;color:#bdd3df;font-size:14px;margin-top:10px}
+figure{margin:0;text-align:center;flex:none;color:#d1e7ef;font-size:14px}figure img{display:block;border-radius:16px;width:196px;margin-bottom:12px}
+footer{padding:24px 42px 30px;color:#486173}button{background:#eaf7f5;color:#066b61;width:100%;padding:13px;margin-bottom:18px}button:hover{background:#dbf4ee}
+details{margin-top:16px;border-top:1px solid #dbe6eb;padding-top:14px}summary{cursor:pointer;font-weight:600;color:#173c54}ol{padding-left:22px;margin-bottom:0}li+li{margin-top:7px}input{width:100%;padding:10px}
+@media(max-width:720px){body{display:block;padding:0;background:white}main{border-radius:0;box-shadow:none}header{padding:36px 22px 26px;justify-content:center;border-radius:0 0 26px 26px}figure{display:none}footer{padding:22px;max-width:469px;margin:auto;font-size:15px}section{width:100%}h1{font-size:36px}.brand img{width:64px}p{font-size:17px}}
+</style>
+<main>
+<header><section>
+<div class="brand"><img src="logo.svg" alt=""><div><h1>Склад</h1><small>Для Android · Версия 3.0.3</small></div></div>
+<p>Создавай накладные по направлениям. Приложение посчитает палеты и мешки и подготовит лист сборки для печати.</p>
+<a href="https://github.com/arladiy96-commits/Sklad/releases/download/mobile-3.0.3/Sklad.apk"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Скачать для Android</a>
+<div class="meta">APK · Android 8.0 и новее · Работает офлайн</div>
+</section>
+<figure><img src="qr.png" alt="QR-код страницы скачивания">Открой на телефоне</figure>
+</header>
+<footer>
+<button id="share"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M9 10.5 15 7M9 13.5 15 17"/></svg><span aria-live="polite">Поделиться приложением</span></button>
+<input hidden readonly aria-label="Ссылка для копирования">
+<strong>Уже есть версия 3.0.2?</strong> Не удаляй её. Новая версия установится отдельно. Старые накладные и справочник останутся в прежнем приложении.
+<details><summary>Как установить приложение?</summary><ol><li>Нажми «Скачать для Android» и открой файл Sklad.apk в загрузках.</li><li>Если Android запросит разрешение на установку, проверь источник файла и разреши установку для этого браузера.</li><li>Нажми «Установить», затем «Открыть». Разрешение на установку можно отключить обратно.</li></ol></details>
+</footer></main>
+<script>
+const url=document.querySelector('[property="og:url"]').content;
+const button=document.querySelector('#share'),label=button.querySelector('span');
+if(!navigator.share)label.textContent='Скопировать ссылку';
+button.onclick=async()=>{
+ if(navigator.share)try{await navigator.share({title:'Склад для Android',url});return}catch(e){if(e.name==='AbortError')return}
+ try{await navigator.clipboard.writeText(url);label.textContent='Ссылка скопирована'}
+ catch{const field=document.querySelector('input');field.hidden=false;field.value=url;field.select();label.textContent='Скопируй ссылку ниже'}
+};
+</script>
+</html>

@@ -25,6 +25,7 @@ export default defineConfig({
       globPatterns:['**/*.{html,js,css,svg,png}'],
       maximumFileSizeToCacheInBytes:30*1024*1024,
       navigateFallback:'index.html',
+      navigateFallbackDenylist:[/^\/Sklad\/android(?:\/|$)/, /^\/android(?:\/|$)/],
       cleanupOutdatedCaches:true,
       skipWaiting:true,
       clientsClaim:true
