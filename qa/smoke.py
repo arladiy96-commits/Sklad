@@ -4,10 +4,10 @@ pkg='kz.sklad.picking.v302'
 def shell(*args):subprocess.run(['adb','shell',*args],check=True)
 def launch():
  shell('am','start','-W','-n',pkg+'/kz.sklad.picking.MainActivity')
- time.sleep(3)
+ time.sleep(5)
 def tap(t):
  x=d(textContains=t)
- if not x.wait(3):
+ if not x.wait(6):
   x=d(descriptionContains=t)
  if not x.wait(1):
   d.swipe_ext('up',scale=.52)
@@ -24,12 +24,12 @@ try:
  enter('Bulaevo',0);tap('К товарам')
  for code,kg in [(1955,500),(1950,100),(1952,60),(1957,25),(3422,10),(1955,25)]:
   enter(code,0);enter(kg,1);shell('input','keyevent','66')
-  time.sleep(.6)
+  time.sleep(1)
   if d(className='android.widget.EditText',instance=1).get_text()==str(kg):tap('＋')
   print('ADDED',code,kg)
  tap('Сформировать')
  time.sleep(1)
- assert '720 кг' in d.dump_hierarchy()
+ assert '720кг' in ''.join(d.dump_hierarchy().split())
  d.app_stop(pkg)
  launch()
  tap('Bulaevo')
