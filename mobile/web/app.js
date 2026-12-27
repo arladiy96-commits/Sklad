@@ -123,11 +123,13 @@ function doc(){
     (day(i.createdAt)===today?btn('reopen','Изменить','outline'):'')+btn('new','＋ Новая накладная','outline')}
   ${btn('delete',draft?'Удалить черновик':'Удалить накладную','danger')}`;
 }
+const headerDate=()=>new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
 function render(){
+  today=day();
   const inner=page==='doc'||page==='new';
   $('app').innerHTML=`<header>${inner?btn('leave',icon('arrow')):icon('cubes')}
   <b>${inner?'Накладная':page==='home'?'Склад':tabs.find(t=>t[0]===page)[1]}</b>
-  <span>${new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'})}</span></header>
+  <span>${headerDate()}</span></header>
   <main>${({home,summary,history,catalog,new:newDoc,doc}[page])()}</main>
   ${inner?'':'<nav>'+tabs.map(([id,title,ic])=>btn('tab',icon(ic)+title,page===id?'active':'',id)).join('')+'</nav>'}`;
   $('toast').textContent='';
@@ -187,6 +189,7 @@ function action(a,key){
         persist(s=>removeInvoice(s,{batch:-1,index:state.invoices.indexOf(i),id:i.id,draft:!!i.draft}),()=>{page=origin;active=null;});
       break;
     case 'reopen':
+      if(day(i.createdAt)!==day()){render();throw Error('Изменять можно только сегодняшние накладные');}
       if(confirm('До повторного формирования накладная не войдёт в сводку. Продолжить?'))persist(s=>find(s).draft=true,()=>origin='home');
       break;
     case 'product':{
@@ -232,7 +235,14 @@ window.goBack=()=>{
   navigate(page==='doc'?origin:'home');return true;
 };
 window.refreshDay=()=>{
-  if(today!==day()&&state&&!$('modal').open){today=day();render();}
+  if(!state||today===day()||$('modal').open)return;
+  // Rebuilding the form would discard the pending direction or product.
+  if(page==='new'||(page==='doc'&&current()?.draft)){
+    today=day();
+    document.querySelector('header > span').textContent=headerDate();
+    return;
+  }
+  render();
 };
 try{
   const raw=Device.load();
