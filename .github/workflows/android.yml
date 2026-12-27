@@ -9,6 +9,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      package: ${{ steps.verify.outputs.package }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -20,7 +22,30 @@ jobs:
           node-version: '22'
       - run: node --test desktop/test/*.test.mjs
       - run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0"
-      - run: bash mobile/build.sh
+      - name: Fetch previous APK for signature comparison
+        run: gh release download mobile-3.0.51-1 -p Sklad.apk -D previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Build and check update compatibility
+        id: verify
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          certificate() {
+            "$tools/apksigner" verify --print-certs "$1" | grep '^Signer #1 certificate SHA-256 digest:'
+          }
+          bash mobile/build.sh
+          old=$(certificate previous/Sklad.apk)
+          new=$(certificate mobile/build/Sklad.apk)
+          if [[ "$old" == "$new" ]]; then
+            sed -i 's/kz.sklad.picking.v303/kz.sklad.picking.v302/' mobile/AndroidManifest.xml
+            rm -rf mobile/build
+            bash mobile/build.sh
+            test "$(certificate mobile/build/Sklad.apk)" = "$old"
+          fi
+          package=$("$tools/aapt" dump badging mobile/build/Sklad.apk | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          echo "package=$package" | tee -a "$GITHUB_OUTPUT"
+          sha256sum mobile/build/Sklad.apk
         env:
           SIGN_KEY: ${{ secrets.SKLAD_KEYSTORE_BASE64 }}
           SIGN_PASS: ${{ secrets.SKLAD_STORE_PASSWORD }}
@@ -29,8 +54,46 @@ jobs:
           name: Sklad-Android
           path: mobile/build/Sklad.apk
           if-no-files-found: error
-  publish:
+  device:
     needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Sklad-Android
+      - name: Run isolated emulator
+        env:
+          SKLAD_PACKAGE: ${{ needs.build.outputs.package }}
+        run: |
+          set -eu
+          sudo chmod 666 /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          sdkmanager "system-images;android-36;google_apis;x86_64" "emulator"
+          export ANDROID_USER_HOME="$HOME/.android" ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n qa -p "$ANDROID_AVD_HOME/qa.avd" -d pixel_6 -k "system-images;android-36;google_apis;x86_64"
+          emulator -list-avds | grep qa
+          emulator -avd qa -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -memory 3000 > /tmp/emu.log 2>&1 &
+          pid=$!
+          trap 'tail -20 /tmp/emu.log; kill $pid || true' EXIT
+          python -m pip install -q uiautomator2
+          timeout 150 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell wm size 1080x2600
+          adb shell wm density 320
+          adb install Sklad.apk
+          adb shell settings put secure show_ime_with_hard_keyboard 0
+          python -u qa/smoke.py
+  publish:
+    needs: [build, device]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -42,4 +105,11 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "mobile-3.0.${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" Sklad.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Склад · Android 3.0.2" --notes "Полноэкранное нижнее меню без синей полосы. Отдельная установка, без переноса данных из прежнего приложения. Тестовая сборка."
+          notes="Исправлена потеря введённого направления, кода и веса при смене даты. Проверено на Android 16."
+          if [[ "${{ needs.build.outputs.package }}" == "kz.sklad.picking.v303" ]]; then
+            notes="$notes Устанавливается рядом с 3.0.2. Накладные и справочник остаются в прежнем приложении. Не удаляйте его."
+          else
+            notes="$notes Устанавливается поверх версии 3.0.2."
+          fi
+          gh release create "mobile-3.0.3" Sklad.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Склад · Android 3.0.3" --notes "$notes"
+          gh release view mobile-3.0.3 --repo "$GITHUB_REPOSITORY" --json url,assets,body
