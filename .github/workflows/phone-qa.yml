@@ -1,0 +1,34 @@
+name: Android device check
+on:
+  push:
+    branches: [qa/sklad-302]
+    paths: ['qa/**','.github/workflows/phone-qa.yml']
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: gh release download mobile-3.0.51-1 -p Sklad.apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Run isolated emulator
+        run: |
+          set -eu
+          sudo chmod 666 /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          sdkmanager "system-images;android-36;google_apis;x86_64" "emulator"
+          echo no | avdmanager create avd -n qa -k "system-images;android-36;google_apis;x86_64"
+          emulator -avd qa -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3000 > /tmp/emu.log 2>&1 &
+          pid=$!
+          trap 'tail -20 /tmp/emu.log; kill $pid || true' EXIT
+          python -m pip install -q uiautomator2
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb install Sklad.apk
+          adb shell settings put secure show_ime_with_hard_keyboard 0
+          python -u qa/smoke.py
